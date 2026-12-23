@@ -26,5 +26,11 @@
         "period": 60
       }
     }
+  ],
+  "routes": [
+    {
+      "pattern": "https://shuijing.win/api/comments*",
+      "zone_name": "shuijing.win"
+    }
   ]
 }
