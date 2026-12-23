@@ -84,6 +84,14 @@ START = r"""<script>
 })();
 </script>"""
 
+def strip_signature(text):
+    # Remove only the former About heading, including its duplicate anchor in the RSS feed.
+    signature = r'网络潮流中的一[\u4e00-\u9fff]{2}'
+    text = re.sub(r'<h1[^>]*>' + signature + r'</h1>\s*', '', text)
+    text = re.sub(r'&lt;h1 id=&#34;' + signature + r'&#34;&gt;' + signature + r'&lt;/h1&gt;\s*', '', text)
+    return re.sub(signature + r' *', '', text)
+
+
 def relocate(text, root):
     # Rewrite source paths before substituting the host so the output prefix
     # is never processed twice (including /blog on project Pages).
@@ -192,6 +200,8 @@ def build_archive(src: Path, out: Path, base: str):
             shutil.copyfile(file, target)
             continue
         text = file.read_text(encoding='utf-8-sig')
+        if ext in {'.xml', '.json', '.html'}:
+            text = strip_signature(text)
         if ext == '.html':
             pages.add(name)
             text = relocate(text, root)

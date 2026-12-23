@@ -15,6 +15,18 @@
   };
   system.addEventListener('change',themeLabel);
   themeLabel();
+  const filters=$('.filters');
+  if(filters){
+    filters.hidden=false;
+    filters.addEventListener('click',e=>{
+      const option=e.target.closest('[data-filter]');
+      if(!option)return;
+      for(const button of filters.querySelectorAll('button'))
+        button.setAttribute('aria-pressed',String(button===option));
+      for(const item of document.querySelectorAll('.feature'))
+        item.hidden=Boolean(option.dataset.filter && item.dataset.kind!==option.dataset.filter);
+    });
+  }
   const dialog = $('#search'), input = $('#query'), hits = $('.hits');
   const entries = window.journalData || [];
   const clean = s => s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
