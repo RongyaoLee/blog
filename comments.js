@@ -5,6 +5,9 @@ if(!area)return;
 const sameOrigin=area.dataset.api==='/api/comments';
 const endpoint=sameOrigin ? new URL('/api/comments',location.origin) : new URL('/comments',area.dataset.api);
 endpoint.searchParams.set('topic',area.dataset.topic);
+const secondary=sameOrigin && area.dataset.secondary ? new URL('/comments',area.dataset.secondary) : null;
+if(secondary)secondary.search=endpoint.search;
+let preferred=endpoint;
 
 // A small reserved range keeps existing animal seeds stable across releases.
 const portraitBase=2147483600;
@@ -12,19 +15,24 @@ const faceNames=['初音未来','毛利兰','四宫辉夜','藤原千花',
   '栗色卷发与眼镜','双丸子头','蓬松卷发','紫色长发与眼镜',
   '黑色中分短发','长辫与圆眼镜','银发与眼镜','高马尾',
   '棕色短发与眼镜','樱桃发夹','蓝色挑染','金色卷发与眼镜',
+  '奶龙','我的刀盾狗','铃铛白猫','五条悟',
+  '小橘猫','三花猫','奶牛猫','小黑猫',
+  '银渐层','布偶猫','暹罗猫','灰白猫',
+  '狸花猫','玳瑁猫','英短蓝猫','金渐层',
   '小狐狸','兔子','青蛙','小熊','花猫','熊猫','企鹅','猫头鹰'];
-const faceIndex=n=>n>=portraitBase&&n<portraitBase+16?n-portraitBase:16+n%8;
+const faceIndex=n=>n>=portraitBase&&n<portraitBase+32?n-portraitBase:32+n%8;
 function face(seed) {
   const index=faceIndex(seed);
-  if(index<16){
+  if(index<32){
+    const tile=index%16;
     const frame=make('span','sj-face sj-portrait'), img=make('img');
     img.alt=faceNames[index];
     img.decoding='async';
     img.loading='lazy';
-    img.style.left=-(index%4)*100+'%';
-    img.style.top=-Math.floor(index/4)*100+'%';
+    img.style.left=-(tile%4)*100+'%';
+    img.style.top=-Math.floor(tile/4)*100+'%';
     img.onerror=()=>frame.replaceWith(face(index));
-    img.src=area.dataset.portraits;
+    img.src=index<16?area.dataset.portraits:area.dataset.extras;
     frame.append(img);
     return frame;
   }
@@ -154,7 +162,15 @@ const send=form.querySelector('[type="submit"]'), more=area.querySelector('.sj-m
 const shuffle=form.querySelector('.sj-shuffle'), draft=form.elements.message;
 const browse=form.querySelector('.sj-browse'), gallery=form.querySelector('#sj-avatars');
 const randomInt=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
-const choicesForFace=faceNames.map((_,i)=>i<16?portraitBase+i:((randomInt()&0x3ffffff8)|(i-16)));
+const choicesForFace=faceNames.map((_,i)=>i<32?portraitBase+i:((randomInt()&0x3ffffff8)|(i-32)));
+const styles=form.querySelector('.sj-styles');
+const albums=['精选','人物','猫咪','动物'];
+const albumOf=i=>i<4?0:i<16?1:i<20?0:i<32?2:3;
+function showAlbum(id){
+  Array.from(styles.children).forEach((button,i)=>button.setAttribute('aria-pressed',String(i===id)));
+  Array.from(gallery.children).forEach((button,i)=>button.hidden=albumOf(i)!==id);
+  gallery.dataset.size=String(id===1||id===2?12:8);
+}
 let seed, bag=[];
 function selectFace(index) {
   seed=choicesForFace[index];
@@ -169,6 +185,12 @@ function newFace(){
 }
 function openGallery(open){
   if(open&&!gallery.children.length){
+    albums.forEach((name,id)=>{
+      const category=make('button','',name);
+      category.type='button';
+      category.onclick=()=>showAlbum(id);
+      styles.append(category);
+    });
     choicesForFace.forEach((value,index)=>{
       const option=make('button');
       option.type='button';
@@ -179,15 +201,16 @@ function openGallery(open){
       option.onclick=()=>{selectFace(index);openGallery(false);browse.focus({preventScroll:true})};
       gallery.append(option);
     });
+    showAlbum(0);
   }
-  gallery.hidden=!open;
+  styles.hidden=gallery.hidden=!open;
   browse.textContent=open?'收起':'选头像';
   browse.setAttribute('aria-expanded',String(open));
 }
 newFace();
 shuffle.onclick=newFace;
 browse.onclick=()=>openGallery(gallery.hidden);
-gallery.addEventListener('keydown',ev=>{
+for(const container of [styles,gallery])container.addEventListener('keydown',ev=>{
   if(ev.key==='Escape'){openGallery(false);browse.focus({preventScroll:true})}
 });
 draft.addEventListener('focus',()=>openGallery(false));
@@ -321,11 +344,12 @@ function dismiss(e){if(!panel.hidden&&!picker.contains(e.target))closePicker()}
 document.addEventListener('pointerdown',dismiss);
 document.addEventListener('focusin',dismiss);
 
-async function api(url,body) {
+async function api(url,body,timeoutMs=14000) {
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),body?22000:14000);
+  const timeout=setTimeout(()=>controller.abort(),body?22000:timeoutMs);
   try {
-    const opt={credentials:'omit',mode:sameOrigin?'same-origin':'cors',referrerPolicy:'strict-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
+    const local=sameOrigin && url.origin===endpoint.origin;
+    const opt={credentials:'omit',mode:local?'same-origin':'cors',referrerPolicy:'strict-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
     if(body)Object.assign(opt,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const response=await fetch(url,opt);
     const data=await response.json();
@@ -351,16 +375,32 @@ function render(item,prepend=false){
   if(prepend)list.prepend(row);else list.append(row);
 }
 
-let before=0, retryRead=false;
+let before=0, retryRead=false, reading;
+// Pick the working path with idempotent reads only. Never resend a POST.
+async function readThread(cursor) {
+  const routes=[preferred];
+  if(secondary)routes.push(preferred===endpoint?secondary:endpoint);
+  for(const route of routes){
+    const url=new URL(route);
+    if(cursor)url.searchParams.set('before',cursor);
+    try{
+      const page=await api(url,null,route===endpoint&&secondary?6500:14000);
+      if(!Array.isArray(page.items)||typeof page.more!=='boolean')throw new Error('Invalid comment response');
+      preferred=route;
+      return page;
+    }catch(error){
+      if(error.messageForReader||route===routes[routes.length-1])throw error;
+    }
+  }
+}
 async function load() {
   if(more.disabled)return;
   more.disabled=true;
   retryRead=false;
   state.textContent='正在读取留言…';
-  const url=new URL(endpoint);
-  if(before)url.searchParams.set('before',before);
   try {
-    const page=await api(url);
+    reading=readThread(before);
+    const page=await reading;
     for(const item of page.items)render(item);
     if(page.items.length)before=page.items[page.items.length-1].id;
     state.textContent=known.size?'':'还没有留言。';
@@ -371,7 +411,7 @@ async function load() {
     state.textContent=err.messageForReader||(err.name==='AbortError'?'读取留言超时，请重试。':'无法连接评论服务，请稍后重试。');
     more.textContent='重新加载';
     more.hidden=false;
-  }finally{more.disabled=false}
+  }finally{more.disabled=false;reading=null}
 }
 more.onclick=load;
 window.addEventListener('online',()=>{if(retryRead)load()});
@@ -386,7 +426,8 @@ form.addEventListener('submit',async e=>{
   send.disabled=shuffle.disabled=browse.disabled=true;
   result.textContent='正在发表…';
   try{
-    const {item}=await api(endpoint,{...data,avatar:seed});
+    if(secondary && reading)await reading.catch(()=>{});
+    const {item}=await api(preferred,{...data,avatar:seed});
     render(item,true);
     if(draft.value===data.message){draft.value='';saveDraft();newFace()}
     state.textContent='';

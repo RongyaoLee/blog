@@ -51,7 +51,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp']:
+for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 put('.nojekyll','')
@@ -94,6 +94,7 @@ def versioned(filename):
 
 index_script, thread_script, avatar, touch = map(versioned, ['search.js','comments.js','avatar.webp','touch.png'])
 portraits = versioned('portraits.webp')
+extras = versioned('extras.webp')
 # Inline the small stylesheet so a slow round trip never blocks first paint.
 critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('" + prefix + "old/")
 # Bundle the light UI with the document. Search data still loads on demand.
@@ -120,12 +121,13 @@ def filters():
 config = src/'comments-api.txt'
 api = os.environ.get('COMMENTS_API', config.read_text('utf-8').strip() if config.exists() else '')
 same_origin=api=='/api/comments'
+secondary='https://shuijing-comments-edge.pages.dev' if same_origin else ''
 if api and not same_origin and not re.fullmatch(r'https://[a-z0-9.-]+|http://127\.0\.0\.1:[0-9]+',api):
     raise ValueError('Use /api/comments or the HTTPS origin for the comment service')
 def comments(path,root):
     if not api: return ''
     topic = path.strip('/')
-    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" data-portraits="{root}{portraits}" aria-label="评论区">
+    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" data-secondary="{secondary}" data-portraits="{root}{portraits}" data-extras="{root}{extras}" aria-label="评论区">
 <h2>{"留言板" if topic == "notes/guestbook" else "评论"}</h2>
 <noscript>请启用 JavaScript 查看评论。</noscript>
 <form hidden>
@@ -138,6 +140,7 @@ def comments(path,root):
   </div>
   <button type="button" class="sj-browse" aria-expanded="false" aria-controls="sj-avatars">选头像</button>
   </div>
+  <div class="sj-styles" role="group" aria-label="头像分类" hidden></div>
   <div id="sj-avatars" role="group" aria-label="选择头像" hidden></div>
   <input name="website" tabindex="-1" hidden autocomplete="off" aria-hidden="true">
   <textarea name="message" placeholder="写下你的想法…" aria-label="评论内容" required maxlength="1000" rows="3"></textarea>
@@ -281,7 +284,7 @@ def policy(html):
         "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-src 'none'",
         "form-action 'self'", "script-src " + ' '.join(sorted(allowed)),
         "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https://*.zhimg.com",
-        "connect-src 'self'" + (' ' + api if api and not same_origin else ''),
+        "connect-src 'self'" + (' ' + (secondary or api) if api and 'data-topic=' in html else ''),
     ]
     return '<meta http-equiv="Content-Security-Policy" content="' + '; '.join(directives) + '">'
 

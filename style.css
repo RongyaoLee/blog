@@ -161,12 +161,15 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 .sj-portrait img{position:absolute;width:400%;height:400%;max-width:none}
 .sj-browse{font-size:13px;color:var(--accent);padding:0 8px;border-radius:9px;white-space:nowrap}
 .sj-browse:hover,.sj-browse[aria-expanded=true]{background:var(--tint)}
-#sj-avatars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;max-width:454px;margin:14px auto 4px}
+.sj-styles{display:flex;justify-content:center;gap:4px;padding-top:10px;margin-top:12px;border-top:1px solid var(--line)}
+.sj-styles button{font-size:13px;min-height:36px;padding:0 clamp(5px,2vw,14px);color:var(--soft);border-radius:9px}
+.sj-styles button:is(:hover,[aria-pressed=true]){background:var(--tint);color:var(--accent)}
+#sj-avatars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:240px;margin:10px auto 4px}
 #sj-avatars button{display:grid;place-items:center;border-radius:12px;min-width:0;padding:3px}
 #sj-avatars button:is(:focus-visible,[aria-pressed=true]){outline:2px solid var(--accent);outline-offset:-1px}
 #sj-avatars button:hover{background:var(--tint)}
 #sj-avatars .sj-face{width:min(100%,44px);height:auto;aspect-ratio:1}
-@media(max-width:610px){#sj-avatars{grid-template-columns:repeat(4,minmax(0,1fr));max-width:240px}}
+@media(min-width:750px){#sj-avatars{grid-template-columns:repeat(8,minmax(0,1fr));max-width:454px}#sj-avatars[data-size="12"]{grid-template-columns:repeat(6,minmax(0,1fr));max-width:340px}}
 @media(max-width:420px){.sj-head{gap:8px}.sj-browse{padding:0 4px}.sj-identity input::placeholder{font-size:13px}}
 .sj-shuffle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .sj-identity{min-width:0;flex:1}

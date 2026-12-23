@@ -32,48 +32,61 @@ function portrait(button) {
   assert.ok(face.className.split(' ').includes('sj-face'));
   return JSON.stringify([face.src, face.style, face.draws, face.children.map(c => [c.src,c.style])]);
 }
-function page(topic) {
+const primary = 'https://journal.example', secondary = 'https://backup.example';
+function page(topic, hasBackup = false) {
   const window = new EventTarget(), document = new EventTarget();
   const area = new Element(), form = new Element(), message = new Element();
   const shuffle = new Element(), send = new Element(), more = new Element();
   const notice = new Element(), result = new Element(), list = new Element();
-  const gallery = new Element(), browse = new Element();
+  const gallery = new Element(), browse = new Element(), styles = new Element();
   gallery.hidden = form.hidden = more.hidden = true;
-  area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp'};
+  area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp'};
+  if (hasBackup) area.dataset.secondary = secondary;
   document.querySelector = key => key === '.comments[data-api]' ? area : null;
   document.createElement = tag => new Element(tag);
   area.querySelector = key => ({form,'.thread':list,'.sj-more':more,'.sj-notice':notice,'.sj-result':result})[key];
-  form.querySelector = key => ({'.sj-shuffle':shuffle,'[type="submit"]':send,'.sj-browse':browse,'#sj-avatars':gallery})[key];
+  form.querySelector = key => ({'.sj-shuffle':shuffle,'[type="submit"]':send,'.sj-browse':browse,'#sj-avatars':gallery,'.sj-styles':styles})[key];
   form.elements = {message,nickname:new Element(),website:new Element()};
   class FormData {
     constructor(f) { return Object.entries(f.elements).map(([k,v]) => [k,v.value]); }
   }
   const calls = [], timers = new Set();
   function fetch(url, options) {
-    assert.equal(url.origin,'https://journal.example');
-    assert.equal(url.pathname,'/api/comments');
-    assert.equal(options.mode,'same-origin');
-    assert.equal(options.redirect,'error');
-    assert.equal(options.credentials,'omit');
     return new Promise((resolve,reject) => {
       options.signal.addEventListener('abort', () => reject(options.signal.reason));
-      calls.push({url, method:options.method || 'GET', body:options.body && JSON.parse(options.body),
+      calls.push({url:new URL(url), options, method:options.method || 'GET', body:options.body && JSON.parse(options.body),
         reply: data => resolve({ok:true,json:async () => data}), reject});
     });
   }
+  // Check outside fetch so the UI cannot catch assertion failures as network errors.
+  function verifyRoutes() {
+    for (const {url,options} of calls) {
+      const local = url.origin === primary;
+      if (!local) {
+        assert.ok(hasBackup);
+        assert.equal(url.origin,secondary);
+      }
+      assert.equal(url.searchParams.get('topic'),topic);
+      assert.equal(url.pathname,local ? '/api/comments' : '/comments');
+      assert.equal(options.mode,local ? 'same-origin' : 'cors');
+      assert.equal(options.redirect,'error');
+      assert.equal(options.credentials,'omit');
+    }
+  }
   let random = 100;
   const crypto = { getRandomValues(a) { a[0] = random += 42; return a; } };
-  vm.runInNewContext(source, {window,document,location:{origin:"https://journal.example"},URL,AbortController,Event,FormData,fetch,crypto,
+  vm.runInNewContext(source, {window,document,location:{origin:primary},URL,AbortController,Event,FormData,fetch,crypto,
     sessionStorage:storage,localStorage:{getItem:()=>null},
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
   }, {filename:'comments.js'});
   assert.equal(form.hidden,false);
   assert.equal(calls.length,1);
   assert.equal(calls[0].method,'GET');
-  assert.equal(calls[0].url.searchParams.get('topic'),topic);
+  assert.equal(calls[0].url.origin,primary);
+  verifyRoutes();
   assert.match(notice.textContent,/读取|加载/);
   const submit = () => form.dispatchEvent(new Event('submit',{cancelable:true}));
-  return {window,message,shuffle,browse,gallery,send,more,notice,result,list,calls,submit,timers};
+  return {window,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes};
 }
 async function check(topic,offline) {
   const p = page(topic);
@@ -93,16 +106,28 @@ async function check(topic,offline) {
   p.message.value = text;
   p.message.dispatchEvent(new Event('input'));
   const seen = new Set([portrait(p.shuffle)]);
-  for (let i=1; i<24; ++i) {
+  for (let i=1; i<40; ++i) {
     p.shuffle.click();
     seen.add(portrait(p.shuffle));
   }
-  assert.equal(seen.size,24);
+  assert.equal(seen.size,40);
   p.browse.click();
   assert.equal(p.gallery.hidden,false);
-  assert.equal(p.gallery.children.length,24);
+  assert.equal(p.gallery.children.length,40);
   assert.deepEqual(new Set(p.gallery.children.map(portrait)),seen);
-  const option = p.gallery.children[offline ? 20 : 1];
+  assert.deepEqual(p.styles.children.map(b => b.textContent),['精选','人物','猫咪','动物']);
+  const visible = () => p.gallery.children.filter(b => !b.hidden);
+  const covered = new Set();
+  for (const [i,tab] of p.styles.children.entries()) {
+    tab.click();
+    assert.equal(tab['aria-pressed'],'true');
+    assert.equal(visible().length,[8,12,12,8][i]);
+    if (i===2) assert.ok(visible().every(b => b.children[0].children[0].src==='extras.webp'));
+    visible().forEach(b => covered.add(b));
+  }
+  assert.equal(covered.size,40);
+  p.styles.children[offline ? 3 : 1].click();
+  const option = visible()[1];
   option.click();
   assert.equal(p.gallery.hidden,true);
   const selected = portrait(p.shuffle);
@@ -142,9 +167,50 @@ async function check(topic,offline) {
   assert.equal(portrait(p.list.children[0]),selected);
   assert.equal(p.message.value,'');
   assert.equal(page(topic).message.value,'');
+  p.verifyRoutes();
   console.log('PASS',topic,offline ? 'offline + retry' : 'online','shuffle, timeout, draft, single POST per action, avatar round trip, clear');
+}
+async function checkRoutes(failPrimary) {
+  const p = page(failPrimary ? 'notes/backup' : 'notes/primary',true);
+  const expected = [['GET',primary]];
+  const trace = () => {
+    p.verifyRoutes();
+    assert.deepEqual(p.calls.map(c => [c.method,c.url.origin]),expected);
+  };
+  // An early double submit must wait for the read to establish a working route.
+  p.message.value = '测试回退';
+  p.submit(); p.submit();
+  await tick();
+  trace();
+  if (failPrimary) {
+    p.calls[0].reject(new TypeError('offline'));
+    await tick();
+    expected.push(['GET',secondary]);
+    trace();
+  }
+  const route = failPrimary ? secondary : primary;
+  p.calls.at(-1).reply({items:[],more:false});
+  await tick();
+  expected.push(['POST',route]);
+  trace();
+  assert.equal(p.calls.at(-1).body.message,'测试回退');
+  p.calls.at(-1).reject(new TypeError('lost acknowledgement'));
+  await tick();
+  trace();
+  assert.match(p.result.textContent,/保留|草稿/);
+  assert.equal(p.message.value,'测试回退');
+  p.window.dispatchEvent(new Event('online'));
+  await tick();
+  expected.push(['GET',route]);
+  trace();
+  p.calls.at(-1).reply({items:[],more:false});
+  await tick();
+  trace();
+  console.log('PASS',failPrimary ? 'GET fallback' : 'primary only','one POST to confirmed route, no replay');
 }
 (async () => {
   await check('notes/guestbook',false);
   await check('notes/reopening',true);
+  await checkRoutes(false);
+  await checkRoutes(true);
 })().catch(err => { console.error(err); process.exitCode = 1; });
