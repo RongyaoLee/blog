@@ -42,9 +42,16 @@ jobs:
           path: public
       - id: deploy
         uses: actions/deploy-pages@v4
-      - name: Check public HTTPS and avatar after deployment
+      - name: Report Pages certificate status
         if: contains(steps.pages.outputs.base_url, 'shuijing.win')
-        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pages" \
+            --jq '{cname, https_enforced, https_certificate: (.https_certificate | {state, description, domains, expires_at})}' \
+            || echo "::warning::Pages certificate status unavailable"
+      - name: Verify the live site and avatar
+        if: contains(steps.pages.outputs.base_url, 'shuijing.win')
         run: |
           for host in shuijing.win www.shuijing.win; do
             curl -sSLf --proto '=https' --max-time 15 -o /dev/null \
@@ -52,7 +59,13 @@ jobs:
               "https://$host/" || echo "::warning::HTTPS not ready on $host"
             curl -sS --max-time 10 -o /dev/null -w "$host HTTP=%{http_code} redirect=%{redirect_url}\n" "http://$host/" || true
           done
+          # Compare only a known public asset, even while the certificate is pending.
           icon=$(cd public && ls favicon-*.png)
-          curl -fsS --max-time 15 --retry 2 "https://shuijing.win/$icon" -o "$RUNNER_TEMP/tab-icon.png"
-          cmp "public/$icon" "$RUNNER_TEMP/tab-icon.png"
-          echo "Published avatar icon verified"
+          for scheme in https http; do
+            if curl -fsS --max-time 15 "$scheme://shuijing.win/$icon" -o "$RUNNER_TEMP/tab-icon.png" &&
+               cmp -s "public/$icon" "$RUNNER_TEMP/tab-icon.png"; then
+              echo "Published avatar icon verified over $scheme"
+              exit 0
+            fi
+          done
+          echo "::warning::The live favicon does not yet match the deployment"
