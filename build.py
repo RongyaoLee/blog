@@ -67,6 +67,7 @@ for p in sorted(src.glob('????-??-??-*.md'),reverse=True):
     line=re.sub(r'[*_`#]|\[([^]]+)\]\([^)]+\)',r'\1',prose.split('\n')[0])
     summary=line[:76]+('…' if len(line)>76 else '')
     posts.append(dict(title=title,cat=kind,date=str(date),summary=summary,url='notes/'+slug+'/',content=md.render(prose),text=prose))
+posts.insert(0,dict(title='圣诞许愿树',cat='互动',date='2026-12-23',summary='转动圣诞树，拆一颗陌生人的彩蛋，或挂上自己的祝福。',url='christmas/',text='互动 圣诞树 圣诞节 祝福 彩蛋 3D 星空'))
 posts.append(dict(title='再放一场烟花',cat='互动',date='2026-12-23',summary='把潍坊一中 2024 年跨年夜的祝福，重新放回夜空。',url='fireworks.html',text='潍坊一中 跨年 烟花 祝福'))
 posts.sort(key=lambda p:p['date'],reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
@@ -207,7 +208,7 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span>{icon('out')}</a>'''
 
 def illustration(p):
-    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks'}
+    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas'}
     scenes.update({'old/'+row[1]:scene for row,scene in zip(oldposts,('greeting','host','survey'))})
     scene = scenes.get(p['url'], 'reopening')
     w,h = (48,48) if p['url'].startswith('old/') else (128,96)
@@ -215,7 +216,7 @@ def illustration(p):
 
 def feature(p):
     kind=esc(p['cat'])
-    interactive=p['url']=='fireworks.html'
+    interactive='content' not in p
     subtitle='互动网页' if interactive else f"{1+len(p['text'])//400} 分钟阅读"
     reply = f'<a class="comment-link" href="./{p["url"]}#comments">评论</a>' if api and 'content' in p else ''
     return f'''<article class="feature" data-kind="{kind}">
@@ -255,7 +256,15 @@ for p in posts:
     link=esc(base+'/'+quote(p['url']))
     feed.append(f'<item><title>{esc(p["title"])}</title><link>{link}</link><guid>{link}</guid><description>{esc(p["summary"])}</description><pubDate>{format_datetime(dtm)}</pubDate></item>')
 put('index.xml',f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{name}</title><link>{esc(base)}/</link><description>{esc(description)}</description>{"".join(feed)}</channel></rss>')
-pages+=['fireworks.html','old/']+['old/'+p for _,p,__ in oldposts]
+tree=(src/'christmas.html').read_text('utf-8').replace('__API__',esc(api)).replace('__BACKUP__',esc(secondary))
+for key,filename in [('STORE','wish-api.js'),('SKY','sky.js'),('RENDER','pine.js'),('WISHES','wishes.js')]:
+    data=(src/filename).read_bytes()
+    asset=f'{Path(filename).stem}-{zlib.crc32(data):08x}.js'
+    (out/'christmas').mkdir(exist_ok=True)
+    (out/'christmas'/asset).write_bytes(data)
+    tree=tree.replace('__'+key+'__',asset)
+put('christmas/index.html',tree)
+pages+=['christmas/','fireworks.html','old/']+['old/'+p for _,p,__ in oldposts]
 put('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+esc(base+'/'+quote(url))+'</loc></url>' for url in pages)+'</urlset>')
 build_archive(legacy, out, base)
 # A single tab icon for the journal, archive, redirects and standalone works.

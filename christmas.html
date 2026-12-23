@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#040a15">
+<meta name="description" content="在水镜的圣诞树上挂一颗彩蛋，把祝福留给今晚经过的人。">
+<title>圣诞许愿树 · 水镜手记</title>
+<style>
+:root{color-scheme:dark;--cream:#ffefd2;--gold:#ebc78d;--thin:#e6d3b82b;--song:'Songti SC','STSong','Noto Serif SC',SimSun,serif}
+*{box-sizing:border-box}
+body{margin:0;background:#030912;color:var(--cream);font:15px/1.55 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif}
+button,a,input,textarea{font:inherit;color:inherit}
+button,a{-webkit-tap-highlight-color:transparent;cursor:pointer;padding:0;border:none;background:none;text-decoration:none;touch-action:manipulation}
+button:focus-visible,a:focus-visible{outline:2px solid #ffdd9e;outline-offset:4px}
+button:disabled{opacity:.55;cursor:wait}
+[hidden]{display:none!important}
+h1,h2,p,blockquote{margin:0}
+svg{display:block;flex:none}
+#night{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse 58% 65% at 50% 79%,#164349 0,#0a2531 40%,transparent 86%),linear-gradient(#030715,#091626 47%,#0f293c 85%,#04101d)}
+#night canvas,#scene,#gifts{position:absolute;width:100%;height:100%;inset:0;display:block;pointer-events:none}
+#scene{touch-action:none;cursor:grab;user-select:none;pointer-events:auto;-webkit-user-select:none}
+#scene:active{cursor:grabbing}
+#scene button{position:absolute;top:0;left:0;pointer-events:auto;touch-action:none;transform-origin:50% 50%;display:grid;place-items:center}
+#star{width:78px;height:78px;z-index:10}
+#star:before{content:"";position:absolute;background:radial-gradient(circle,#fff7c762 0,#ffb73733 24%,transparent 69%);inset:-75%;pointer-events:none}
+#star svg{width:81%;height:81%;filter:drop-shadow(0 0 6px #ffc55ab5)}
+#star:hover svg{filter:drop-shadow(0 0 12px #ffe596)}
+.ornament{width:44px;height:44px;border-radius:50%;z-index:2}
+.c0{--light:#ff9095;--mid:#d01838;--edge:#63081b;--halo:#ff51424d}
+.c1{--light:#fff6b0;--mid:#ffb72f;--edge:#89451a;--halo:#ffbd4070}
+.c2{--light:#b8ffef;--mid:#1eae9c;--edge:#045351;--halo:#6affd04a}
+.c3{--light:#ffe9fc;--mid:#e782ac;--edge:#86255b;--halo:#fa879747}
+.c4{--light:#f6fdff;--mid:#87c5ff;--edge:#264884;--halo:#88dfff5c}
+.c5{--light:#fff6e4;--mid:#dcbaff;--edge:#573b99;--halo:#bea0ff54}
+.ball{display:block;position:relative;width:var(--sz,29px);aspect-ratio:.91;border-radius:51% 51% 48% 48%/58% 58% 44% 44%;background:radial-gradient(ellipse 14% 11% at 31% 23%,#fff 3%,#ffffff96 47%,transparent 74%),radial-gradient(ellipse at 31% 24%,var(--light),var(--mid) 38%,var(--edge) 75%,var(--light) 105%);box-shadow:0 0 12px 4px var(--halo),inset 0 -2px 2px #ffde9c70,inset 0 0 1px 1px #fff7bc99,0 4px 7px #0006;pointer-events:none}
+.ball:before{content:"";position:absolute;width:32%;height:14%;left:34%;top:-9%;border-radius:2px 2px 0 0;background:linear-gradient(90deg,#b86a20,#ffe3a4 40%,#ffedb8 54%,#975526);box-shadow:0 -2px 1px -1px #ffeaac}
+.ball:after{content:"✦";position:absolute;inset:43% 0 auto;text-align:center;font:calc(var(--sz,29px)*.43)/1 Georgia,serif;color:#fff3cd;transform:rotate(7deg);text-shadow:0 0 5px #fff6b5;background:linear-gradient(transparent 36%,#fff4ba66 37% 44%,transparent 45% 58%,#ffdd9a55 59% 65%,transparent 66%)}
+.ornament:hover .ball,.ornament:focus-visible .ball{transform:scale(1.22);box-shadow:0 0 14px 5px #ffdd8980,inset 0 0 0 1px #ffedc899}
+.ornament.mine .ball{box-shadow:0 0 0 2px #ffdd9e,0 0 16px 5px #ffbc59ad}
+#flake-field{z-index:12}
+nav,.mast,.actions,#status{position:fixed;z-index:20}
+nav{top:max(env(safe-area-inset-top),22px);left:clamp(16px,3vw,52px);right:clamp(16px,3vw,52px);display:flex;gap:10px;align-items:center;pointer-events:none;color:#efe6d8}
+nav a,nav button{pointer-events:auto;display:flex;align-items:center;justify-content:center}
+nav a{gap:8px;margin-right:auto;font-size:14px;min-height:42px;letter-spacing:.1em}
+nav button{height:42px;width:42px;border:1px solid #fff3d829;background:#101c296b;border-radius:50%}
+nav a:hover,nav button:hover{color:#ffce8e}
+nav svg,.actions svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.55}
+.mast{pointer-events:none;left:50%;top:max(calc(env(safe-area-inset-top) + 14px),3.4vh);transform:translateX(-50%);text-align:center;white-space:nowrap}
+.kicker{display:flex;justify-content:center;align-items:center;gap:13px;color:var(--gold);font:11px/1.4 Georgia,serif;letter-spacing:.33em}
+.kicker:before,.kicker:after{content:"";height:1px;width:38px;background:linear-gradient(90deg,transparent,#dfbd7a88)}
+.kicker:after{transform:rotate(180deg)}
+h1{font:italic clamp(38px,6.6vh,86px)/1.25 'Baskerville','Iowan Old Style','Palatino Linotype','Times New Roman',serif;font-weight:400;letter-spacing:-.047em;color:#ffebc5;text-shadow:0 2px 26px #ffc8763b}
+.actions{left:0;right:0;bottom:max(calc(19px + env(safe-area-inset-bottom)),3.7vh);display:flex;align-items:center;flex-direction:column;gap:15px;pointer-events:none}
+.actions p{font-size:13px;letter-spacing:.13em;color:#d5e1e5;text-shadow:0 2px 5px #000}
+.row{display:flex;gap:12px;justify-content:center;align-items:center}
+.action{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:48px;padding:0 25px;font-size:15px;letter-spacing:.06em;border-radius:32px;white-space:nowrap;border:1px solid #dcc9a861;background:#091823bc;pointer-events:auto}
+.action.primary{color:#422b1e;background:linear-gradient(112deg,#ffe9b3,#efc286 85%,#e5b879);box-shadow:0 5px 32px #ffb5421c,inset 0 1px 1px #ffffdb}
+.action:hover{filter:brightness(1.12)}
+#status{left:50%;top:50%;transform:translate(-50%,-50%);width:max-content;max-width:88vw;text-align:center;background:#091b29ed;color:#fff3d6;padding:10px 18px;border:1px solid #efd8aa50;border-radius:18px;font-size:14px;pointer-events:none}
+#status:empty{display:none}
+#network{font-size:12px;color:#d6d7d1;pointer-events:auto;letter-spacing:0}
+#network button{padding:0 7px;color:#ffd79a;text-decoration:underline}
+dialog{color:#fff1d2;width:min(408px,92vw);max-height:92dvh;margin:auto;background:radial-gradient(ellipse at 50% 0,#25414b55,transparent 52%),#091723;border:1px solid #ebd49a59;border-radius:24px;text-align:center;box-shadow:0 20px 120px #000c;padding:32px clamp(21px,5vw,34px) 26px;overflow:auto}
+dialog::backdrop{background:#01071599;backdrop-filter:blur(7px)}
+dialog h2{font:normal 25px/1.5 var(--song);margin:7px 0 18px;letter-spacing:.08em}
+.close{position:absolute;right:9px;top:8px;width:42px;height:42px;font-size:24px;font-weight:200;color:#d9d4c7}
+#keepsake{display:grid;place-items:center;--sz:53px;margin:7px 0 24px}
+blockquote{margin:22px auto 18px;font:normal 21px/1.85 var(--song);letter-spacing:.04em;white-space:pre-wrap;overflow-wrap:anywhere;text-wrap:pretty}
+#from{color:#dec294;font-size:14px;margin:0 0 30px;overflow-wrap:anywhere}
+form{text-align:left}
+input,textarea{width:100%;font-size:16px;border-radius:13px;border:1px solid #ffedbf35;background:#00000022;padding:11px 13px;outline:0;display:block;resize:none}
+input:focus,textarea:focus{border-color:#f0c994}
+input::placeholder,textarea::placeholder{color:#bac3c890}
+#colors{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+#colors button{width:42px;height:44px;display:grid;place-items:center;--sz:25px;border-radius:10px;border:1px solid transparent}
+#colors button[aria-pressed=true]{background:#ffe7b215;border-color:#f0c99499}
+#limit{display:block;text-align:right;color:#c6c8c7;font:12px/1.9 Georgia,serif;margin-bottom:4px}
+#feedback{min-height:24px;margin:10px 0 13px;color:#c1ced5;font-size:12px;text-align:center}
+form .primary{width:100%}
+dialog .row .action{font-size:14px;padding-inline:18px}
+@media(max-width:740px){
+ nav{top:max(calc(env(safe-area-inset-top) + 5px),10px);gap:7px}
+ nav button{width:38px;height:38px}
+ .mast{top:calc(max(env(safe-area-inset-top),4px) + 51px)}
+ h1{font-size:clamp(33px,10vw,48px)}
+ .kicker{font-size:10px}
+ .actions{gap:11px;bottom:max(calc(env(safe-area-inset-bottom) + 14px),3vh)}
+ .action{height:46px;padding:0 19px;font-size:14px}
+ .actions p{font-size:12px}
+}
+@media(max-height:550px){
+ .mast{top:10px}.kicker{display:none}h1{font-size:26px}
+ nav{top:4px}.actions{bottom:8px}.actions p{display:none}.action{height:37px;font-size:13px}
+}
+</style>
+</head>
+<body data-topic="christmas/2026" data-api="__API__" data-secondary="__BACKUP__">
+<div id="night">
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="scene" aria-label="圣诞许愿树，可拖动旋转" role="group">
+<canvas id="pine" aria-hidden="true"></canvas>
+<div id="gifts"></div>
+<button id="star" aria-label="点亮树顶星星，让星光绽放" title="星光绽放">
+<svg viewBox="0 0 100 100" aria-hidden="true">
+<path d="M50 2 62 35 98 37 69 60 80 95 50 74 20 95 31 60 2 37 38 35Z" fill="#fff3bf"/>
+<path d="m50 50 0-48 12 33 36 2zm0 0 19 10 11 35zm0 0v24L20 95zm0 0L31 60 2 37Z" fill="#eead45"/>
+<path d="M50 50 38 35 50 2M50 50 98 37 69 60M50 50 80 95 50 74M50 50 20 95 31 60M50 50 2 37 38 35" fill="#ffe188"/>
+<path d="m50 16 3 30 25 4-25 3-3 30-3-30-25-3 25-4Z" fill="#fffbe4"/>
+</svg>
+</button>
+</div>
+<canvas id="flake-field" aria-hidden="true"></canvas>
+</div>
+<nav><a href="../"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>水镜手记</a>
+<button id="burst" title="星光绽放" aria-label="星光绽放"><svg viewBox="0 0 24 24"><path d="M10 3q.1 8 8 9-8 .5-8 9-.3-8-8-9 8-.6 8-9ZM19 2v6m-3-3h6"/></svg></button>
+<button id="motion" title="暂停动画" aria-label="暂停动画"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg></button></nav>
+<header class="mast"><div class="kicker">圣诞许愿树 · 2026</div><h1 lang="en">Merry Christmas</h1></header>
+<div class="actions">
+<p id="network" hidden>暂时只显示小站祝福 <button>重新连接</button></p>
+<p>左右滑动旋转 · 点开彩蛋读祝福</p>
+<div class="row">
+<button id="write" class="action primary"><svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-4-4ZM14 6l4 4M3 21h18"/></svg>挂上祝福</button>
+<button id="draw" class="action"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3" d="M8 8h.01M16 8h.01M12 12h.01M8 16h.01M16 16h.01"/></svg>随机读一颗</button>
+</div>
+</div>
+<div id="status" role="status"></div>
+<dialog id="reader" aria-label="彩蛋里的祝福">
+<button class="close" aria-label="关闭祝福">×</button>
+<div id="keepsake"></div><div class="kicker">冬日来信</div>
+<blockquote></blockquote><p id="from"></p>
+<div class="row"><button class="action" id="next">再读一颗</button><button class="action primary" id="reply">我也写一张</button></div>
+</dialog>
+<dialog id="writer" aria-labelledby="compose">
+<button class="close" aria-label="关闭写祝福窗口">×</button>
+<div class="kicker">WINTER WISHES</div>
+<h2 id="compose">把祝福挂在树上</h2>
+<form>
+<div id="colors" role="group" aria-label="彩蛋颜色"></div>
+<textarea name="message" aria-label="祝福语" placeholder="想对经过这里的人说些什么？" rows="4" maxlength="160" required></textarea><span id="limit">0 / 80</span>
+<input name="nickname" aria-label="署名（选填）" maxlength="24" placeholder="署名（选填，最多 12 个字）" autocomplete="off">
+<input name="website" hidden tabindex="-1" autocomplete="off">
+<p id="feedback" role="status">祝福会公开展示，请勿填写私人联系方式。</p>
+<button class="action primary" type="submit">挂上这颗彩蛋</button>
+</form>
+</dialog>
+<noscript>请启用 JavaScript 来转动圣诞树、阅读和写下祝福。</noscript>
+<script src="__STORE__"></script>
+<script src="__SKY__"></script>
+<script src="__RENDER__"></script>
+<script src="__WISHES__"></script>
+</body></html>

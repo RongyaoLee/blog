@@ -391,7 +391,92 @@ function survey(g,t) {
 }
 
 
-const scenes={reopening,fireworks,greeting,host,survey};
+function christmas(g,t) {
+  const {dot,box,line,oval,tile}=pen(g);
+  const snow='#e1f7ff',light='#fff8bf',gold='#ffbd46',pine='#082c39';
+  ['#081431','#0c1e40','#10294e','#16385c','#20506b','#326580','#588498'].forEach((c,i)=>box(0,10*i,128,10,c));
+  for(let i=0;i<68;i++){
+    const x=noise(i)*128,y=noise(i+93)*46;
+    dot(x,y,sin(i+t*2)>.3?light:'#85aec8');
+    if(i%13===0){box(x-1,y,3,1,snow);box(x,y-1,1,3,snow)}
+  }
+  for(let j=0;j<2;j++)for(let x=0;x<128;x+=3+j*4){
+    const y=round(53+9*j+5*sin(x*.08+j)), h=round(noise(x+j)*12)+6+j*5;
+    const c=j?'#103146':'#214663';
+    box(x,y,4+j*4,74-y,c);
+    for(let k=0;k<h;k++){
+      const r=floor(k*.22+k%5*.28);
+      box(x-r,y-h+k,2*r+1,1,c);
+      if(j&&k%5===4)box(x-r,y-h+k,2,1,'#719aaa');
+    }
+  }
+  box(0,71,128,25,'#709cc2');
+  oval(16,73,61,7,'#a6cdea');oval(105,73,45,6,'#c4e4ef');
+  // Cabin, chimney smoke and a path through the drifts.
+  for(let i=0;i<8;i++){
+    const a=(i+t*2)%8;
+    oval(115+sin(a)*2+a,51-a*2,2,1,'#aacfe04a');
+  }
+  box(98,60,22,11,'#703947');box(113,51,4,10,'#52293e');
+  for(let i=0;i<12;i++){
+    box(109-i,49+i,2*i+1,1,'#502e44');
+    box(108-i,48+i,3,2,snow);box(109+i,49+i,2,2,'#97bfd5');
+  }
+  box(107,63,5,8,'#301e38');
+  for(const x of [102,109,116]){
+    const y=x===109?57:65;
+    oval(x,y,6,5,'#ff9e313b');box(x-2,y-2,5,5,gold);
+    box(x-2,y-2,2,2,light);box(x,y-2,1,5,'#a55331');box(x-2,y,5,1,'#a55331');
+  }
+  for(let i=0;i<25;i++)box(105-1.4*i+sin(i*.27)*6,71+i,7+i,1,'#6083ad');
+  oval(33,95,62,19,'#b0d6ed');oval(58,84,38,5,'#567999');
+  box(54,71,9,13,'#412c36');box(55,74,3,9,'#93503a');
+  // Drooping boughs, with cool highlights along the snowline.
+  for(const [top,end,r] of [[48,77,30],[35,61,24],[24,45,17],[14,31,11]]){
+    for(let x=-r;x<=r;x++){
+      const u=Math.abs(x)/r, y=round(top+(end-top-5)*u+noise(x+top)*2);
+      const base=round(end-5*u+2*sin(x*.87));
+      box(58+x,y,1,base-y+2,pine);
+      box(58+x,y,1,Math.max(0,base-y-1),x<0?'#116051':'#0b4846');
+      box(58+x,y,1,2+noise(x)*3,x<0?'#409980':'#287863');
+      if(u>.57&&sin(x*1.24)>.1)box(58+x,y,1,2,snow);
+    }
+    for(let i=0;i<r;i++){
+      const x=(noise(i+end)-.5)*r*1.45;
+      line(58+x,end-6-noise(i)*4,58+x+Math.sign(x)*2,end-4,'#08364088');
+    }
+  }
+  // Each strand lights up from the left.
+  for(const [y,r] of [[26,6],[39,12],[54,18],[69,24]]){
+    for(let x=-r;x<=r;x++){
+      const a=58+x,b=y-round(4*x*x/(r*r));
+      dot(a,b,'#bc8740');
+      if(x%4)continue;
+      const on=sin(t*3-x*.22-y)>.05;
+      oval(a,b,on?4:2,on?4:2,'#ffbf3038');
+      box(a-1,b,3,1,on?gold:'#ca792e');
+      if(on)box(a,b-1,1,3,light);
+      dot(a,b,on?'#fffce3':gold);
+    }
+  }
+  for(const [x,y] of [[57,21],[53,32],[63,34],[68,45],[48,46],[57,49],[42,59],[54,61],[65,60],[74,57],[36,70],[48,73],[61,75],[74,71],[81,68]]){
+    const red=x%3!==0;
+    dot(x,y-3,gold);tile(x-2,y-2,5,5,red?'#a01b3f':'#bb6425');
+    tile(x-2,y-2,4,4,red?'#ff4348':gold);dot(x-1,y-1,light);
+  }
+  oval(58,11,10,10,'#ffb53720');oval(58,11,6,6,'#ffb5374d');
+  [0,1,1,2,6,5,4,3,3].forEach((r,i)=>box(58-r,5+i,2*r+1,1,gold));
+  for(let i=0;i<3;i++){box(54,14+i,3-i,1,gold);box(60+i,14+i,3-i,1,gold)}
+  box(58,7,1,6,light);box(55,10,7,1,light);
+  if(sin(t*3)>.25){box(58,3,1,2,light);dot(50,9,light);dot(66,9,light)}
+  for(let i=0;i<92;i++){
+    const x=(noise(i+22)*128+4*sin(i+t))%128,y=(noise(i+71)*100+t*(4+i%8))%100-2;
+    dot(x,y,i%3?'#deffffad':snow);
+    if(i%16===0){box(x-1,y,3,1,snow);box(x,y-1,1,3,snow)}
+  }
+}
+
+const scenes={reopening,fireworks,greeting,host,survey,christmas};
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const cards=new Map();
 for(const canvas of document.querySelectorAll('[data-scene]')){
