@@ -57,7 +57,7 @@
 
 旧博客只读，保留文章与原有排版。[首页留言板](https://shuijing.win/#comments)和每篇新文章的评论相互独立。匿名留言不需要登录，昵称选填，打开评论区时头像随机生成，点头像会随机更换，点「选头像」可以指定一张。「精选、动漫、人物、猫咪、动物」五组共 52 个静态像素头像。`portraits.webp` 和 `extras.webp` 为 4×4 图集，`anime.webp` 为 3×3，`special.webp` 为 2×2。奶龙的头像沿用原来的编号，图案已切换到 `special.webp` 第一格。更新时请保持原顺序。每次发表成功后，下一条评论会分配一个新头像。未发出的正文暂存在当前标签页的会话存储中，成功后清空，断线时不会自动重发。「表情」可在光标处插入 Emoji、符号和颜文字，最近使用的选择只保存在当前浏览器。留言公开显示浏览器主版本和 IP 属地。数据库不保存 IP、完整浏览器标识或邮箱。
 
-[评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。在 Cloudflare 的构建设置中配置加密变量 `D1_ID`，构建命令为 `node bind.mjs`，部署命令为 `npx wrangler deploy`。第一次读取时自动建表。`comments-edge` 是 Cloudflare Pages 的备用入口，它通过服务绑定调用同一个 Worker，不保留另一份评论。验证服务后，将入口的 HTTPS 来源写入仓库根目录 `comments-api.txt`，末尾不加斜杠。留空会隐藏整个表单，不会删除历史留言。
+[评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。在 Cloudflare 的构建设置中配置加密变量 `D1_ID`，构建命令为 `node bind.mjs`，部署命令为 `npx wrangler deploy`。第一次读取时自动建表。`comments-edge` 是 Cloudflare Pages 的备用入口，它通过服务绑定调用同一个 Worker，不保留另一份评论。主域名通过 Cloudflare 代理，将 `https://shuijing.win/api/comments*` 路由到评论 Worker。仓库根目录的 `comments-api.txt` 使用 `/api/comments`，评论与圣诞祝福优先访问同域接口。读取失败时尝试备用入口，写入只发送到已选中的服务，不自动重发。留空会隐藏整个表单，不会删除历史留言。
 
 点任意留言下的「回复」可以引用该条留言，也可回复已有回复。取消回复会保留正在编辑的文字。引用在读取时生成，原留言隐藏或删除后不会再显示原文及昵称。
 
