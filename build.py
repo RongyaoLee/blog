@@ -18,6 +18,9 @@ out.mkdir(exist_ok=True,parents=True)
 # While using a project URL, do not embed account identifiers into public files.
 if (urlsplit(base).hostname or '').endswith('.github.io'):
     base = urlsplit(base).path.rstrip('/')
+elif urlsplit(base).hostname == 'shuijing.win':
+    # Pages may report HTTP while the first certificate is being provisioned.
+    base = 'https://shuijing.win'
 prefix = urlsplit(base).path.rstrip('/')+'/' 
 md = MarkdownIt('commonmark', {'html': False, 'typographer': True}).enable('table')
 name = '水镜手记'

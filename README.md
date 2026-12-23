@@ -4,7 +4,9 @@
 
 ## 阅读
 
-从仓库的 **Deployments → github-pages** 打开最新发布的站点。下面的路径都从博客首页算起。
+[水镜手记](https://shuijing.win/) · [旧博客](https://shuijing.win/old/) · [RSS 订阅](https://shuijing.win/index.xml)
+
+下面的路径都从博客首页算起。
 
 | 入口 | 路径 | 内容 |
 | --- | --- | --- |
