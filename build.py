@@ -1,6 +1,6 @@
 """Build with python build.py /path/to/original-master /path/to/public [base-url]."""
 import datetime as dt
-import zlib
+import os, zlib
 import json, re, sys, shutil
 from html import escape as esc
 from pathlib import Path
@@ -23,6 +23,7 @@ md = MarkdownIt('commonmark', {'html': False, 'typographer': True}).enable('tabl
 name = '水镜手记'
 description = 'Shuijing 的个人博客，收录随笔、互动作品和自 2022 年起的旧站存档。'
 icons = {
+    'github':'<path fill="currentColor" stroke="none" d="M12 .7A11.6 11.6 0 0 0 8.33 23.3c.58.11.79-.25.79-.56v-2.16c-3.23.71-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.73.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.97.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.2-3.13-.12-.29-.52-1.47.12-3.08 0 0 .98-.31 3.19 1.19a11.1 11.1 0 0 1 5.8 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.61.24 2.79.12 3.08.75.82 1.2 1.86 1.2 3.13 0 4.46-2.72 5.44-5.31 5.73.42.37.79 1.07.79 2.16v3.17c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/>',
     'home':'<path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z"/>',
     'archive':'<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/>',
     'person':'<circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 1 1 16 0"/>',
@@ -47,7 +48,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','journal.js','mark.svg','comments.js','orbits.js']:
+for file in ['style.css','journal.js','mark.svg','comments.js','pixels.js']:
     shutil.copyfile(src/file, out/file)
 avatar='avatar.png' if (src/'avatar.png').is_file() else 'mark.svg'
 if avatar=='avatar.png': shutil.copyfile(src/avatar, out/avatar)
@@ -91,7 +92,12 @@ def versioned(filename):
     return target
 
 sheet, journal, index_script, thread_script, avatar = map(versioned, ['style.css','journal.js','search.js','comments.js',avatar])
-orbits = versioned('orbits.js')
+pixels = versioned('pixels.js')
+# Use the deployment owner so a username change also updates the profile link.
+owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
+    r'https://github\.com/([A-Za-z0-9-]+)[\'"]', (legacy/'index.html').read_text('utf-8')
+).group(1)
+profile = 'https://github.com/' + quote(owner, safe='')
 pages = []
 nav_links=[('首页','','home'),('文章归档','archive/','archive'),('关于我','about/','person'),('旧博客','old/','book')]
 by_year={}
@@ -118,6 +124,7 @@ def page(path, heading, body, desc=description,tab=None):
     for caption,href,key in nav_links:
         current=' aria-current="page"' if (tab if tab is not None else path)==href else ''
         nav+=f'<a href="{root+href}"{current}>{icon(key)}{caption}{icon("out") if href=="old/" else ""}</a>'
+    animations = f'<script defer src="{root}{pixels}"></script>' if 'data-scene=' in body else ''
     content=f'''<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -139,6 +146,7 @@ def page(path, heading, body, desc=description,tab=None):
 <a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="128" height="128" alt="Shuijing" src="{root}{avatar}"></span>
 <span>Shuijing<small>水镜手记</small></span></a>
 <p>你好，我是水镜。写写随笔，整理资料，偶尔做点网页小玩意。</p>
+<div class="socials"><a href="{profile}" aria-label="Shuijing 的 GitHub 主页" title="GitHub" target="_blank" rel="noopener noreferrer">{icon("github")}</a></div>
 <nav aria-label="主导航">{nav}<a href="{root}index.xml">{icon("rss")}RSS 订阅</a></nav>
 <div class="tools"><button type="button" id="find" aria-label="搜索文章" title="搜索文章 ( / )">{icon('search')}<span>搜索文章</span></button>
 <button type="button" id="mode" aria-label="切换明暗主题">{icon('moon')}{icon('sun')}<span>切换主题</span></button></div>
@@ -146,7 +154,7 @@ def page(path, heading, body, desc=description,tab=None):
 <div class="center"><main id="main">{body}</main>
 <footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <a href="{root}index.xml">RSS</a></footer></div>
 </div>
-<script defer src="{root}{orbits}"></script>
+{animations}
 <dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章和旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">{icon('close')}</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
 </body></html>'''
     put(path if path.endswith('.html') else path+'index.html',content)
@@ -154,40 +162,24 @@ def row(p,root='./'):
     return f'''<a class="entry" href="{root+p['url']}"><time datetime="{p['date']}">{p['date'][5:].replace('-',' / ')}</time>
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span>{icon('out')}</a>'''
 
-def artwork(interactive,p):
-    # Two index marks: a sheaf of turning leaves and a radial burst.
-    if interactive:
-        shapes = []
-        for i in range(76):
-            a=i*360/76
-            y=10+(i*19%25)*.98
-            end=56+(i*11%15)
-            shapes.append(f'<path d="M100 {y:.1f}V{end}" opacity="{.5+(i*3%11)*.05:.2f}" transform="rotate({a:.1f} 100 77)"/>')
-        return '<svg aria-hidden="true" class="cover burst" viewBox="0 0 200 154" preserveAspectRatio="xMidYMid meet" stroke="currentColor" stroke-width="1.25"><g>'+''.join(shapes)+'</g></svg>'
-    shapes=''.join(f'<rect x="62" y="24" width="76" height="106" rx="3" transform="rotate({-36+i*4} 100 77)"/>' for i in range(16))
-    return '<svg aria-hidden="true" class="cover leaves" viewBox="0 0 200 154" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="1.1"><g>'+shapes+'</g></svg>'
-
-def sculpture(p,small=False):
-    key = p['url']
-    seed = zlib.crc32(key.encode('utf-8'))
-    kinds = {'notes/reopening/':0,'fireworks.html':1}
-    kinds.update({'old/'+path:i+2 for i,(_,path,_) in enumerate(oldposts[:3])})
-    kind = kinds.get(key, seed % 5)
-    size = ' data-small' if small else ''
-    fallback = icon('book') if small else artwork(kind==1,p)
-    return f'<span class="surface form-{kind}" aria-hidden="true">{fallback}<canvas data-orbit="{kind}" data-seed="{seed}"{size}></canvas></span>'
+def illustration(p):
+    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks'}
+    scenes.update({'old/'+row[1]:scene for row,scene in zip(oldposts,('greeting','host','survey'))})
+    scene = scenes.get(p['url'], 'reopening')
+    w,h = (48,48) if p['url'].startswith('old/') else (128,96)
+    return f'<span class="surface" aria-hidden="true">{icon("book")}<canvas width="{w}" height="{h}" data-scene="{scene}"></canvas></span>'
 
 def feature(p):
     kind=esc(p['cat'])
     interactive=p['url']=='fireworks.html'
     subtitle='互动网页' if interactive else f"{1+len(p['text'])//400} 分钟阅读"
     return f'''<a class="feature" data-kind="{kind}" href="./{p['url']}">
-    {sculpture(p)}
+    {illustration(p)}
     <div class="copy"><span class="tag">{kind}</span>
     <h2>{esc(p['title'])}</h2><p>{esc(p['summary'])}</p>
     <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{icon('clock')}{subtitle}</div></div></a>'''
 def classic(heading,path,date):
-    preview=sculpture({'url':'old/'+path}, True)
+    preview=illustration({'url':'old/'+path})
     return f'<a class="classic" href="./old/{path}">{preview}<span>{esc(heading)}</span><time datetime="{date}">{date.replace("-", ".")}</time>{icon("out")}</a>'
 
 home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{filters()}</div>
