@@ -1,7 +1,7 @@
 @font-face{font-family:ShuiSong;src:url('old/fonts/noto-serif-sc-v7-latin_chinese-simplified-500.woff2') format('woff2');font-weight:500 900;font-display:swap}
 :root{
  color-scheme:light;--paper:#f4f5f8;--ink:#191a1d;--soft:#666a74;--line:#e4e5e8;--tint:#f2f3f6;
- --accent:#315e69;--card:#fff;--sun:none;--moon:inline;--w:min(88%,884px);
+ --accent:#3452ce;--card:#fff;--sun:none;--moon:inline;--w:min(88%,884px);
  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
  --song:Georgia,"Songti SC","STSong","Source Han Serif SC",ShuiSong,"SimSun",serif;
 }
@@ -41,9 +41,11 @@ nav .i-out{width:14px;margin-left:-10px}
 .feature{display:block;overflow:hidden;transition:transform .24s,box-shadow .24s;min-width:0}
 .feature:hover{transform:translateY(-3px);box-shadow:0 10px 30px #15224012;color:var(--ink)}
 .cover{display:block;width:100%;aspect-ratio:3.25;max-height:245px}
+.cover.leaves{color:#3453dc;background:#e6ecff}
+.cover.burst{color:#fff;background:#3452dc}
 .copy{padding:23px 30px 25px}
 .tag{display:inline-flex;align-items:center;font-size:12px;line-height:24px;padding:0 11px;color:#fff;background:#5c7b71;border-radius:5px;letter-spacing:.06em}
-[data-kind="互动"] .tag{background:#5c729b}
+[data-kind="互动"] .tag{background:#3b57c4}
 .copy h2{font-size:clamp(22px,2vw,27px);line-height:1.4;margin:9px 0 6px;letter-spacing:-.02em}
 .copy p{font-size:15px;color:var(--soft);overflow-wrap:anywhere}
 .details,.byline{color:var(--soft);gap:7px;font-size:13px;margin-top:16px}
@@ -114,7 +116,7 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 .tools{position:absolute;top:11px;right:0;border:0;padding:0;margin:0;gap:12px}.tools span{display:none}.tools button{justify-content:center;min-width:32px}
 nav{display:flex;align-items:center;justify-content:space-between;gap:6px}nav a{font-size:14px;gap:6px}nav a:last-child,nav .i-out{display:none}nav .i{width:16px}
 .pieces{gap:22px}.copy{padding:18px 20px 20px}.copy h2{font-size:21px}.copy p{font-size:14px}
-.cover{aspect-ratio:2.55}.details{margin-top:11px;font-size:12px}
+.cover{aspect-ratio:2.55}.cover g{transform:scale(1.21);transform-origin:center;transform-box:view-box}.details{margin-top:11px;font-size:12px}
 .reading,.sub{padding:24px 20px}.entry{grid-template-columns:54px 1fr auto;gap:8px}.entry .type{display:none}.entry h3,.oldline{font-size:16px}.entry time{font-size:12px}
 .prose{margin-top:24px}.side{display:block;position:static;margin-top:28px}.side .quick{display:none}.side .categories{order:-1}.side{display:flex;flex-direction:column}
 }

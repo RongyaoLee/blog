@@ -1,5 +1,6 @@
 """Build with python build.py /path/to/original-master /path/to/public [base-url]."""
 import datetime as dt
+import zlib
 import json, re, sys, shutil
 from html import escape as esc
 from pathlib import Path
@@ -80,6 +81,16 @@ for title, path, date in oldposts:
     text=next((q.get('contents','') for q in original if q.get('title','').replace(' ','')==title.split(' · ')[0].replace(' ','')), '')
     search.append(dict(title=title,url='old/'+path,cat='旧博客',date=date,text=text))
 put('search.js','window.journalData='+json.dumps(search,ensure_ascii=False).replace('<','\\u003c')+';')
+# Each revision has its own public filename, so an old cached sheet cannot
+# style a newly deployed layout. Keep the originals for older bookmarks.
+def versioned(filename):
+    file = out / filename
+    revision = format(zlib.crc32(file.read_bytes()), '08x')
+    target = f'{file.stem}-{revision}{file.suffix}'
+    shutil.copyfile(file, out/target)
+    return target
+
+sheet, journal, index_script, thread_script, avatar = map(versioned, ['style.css','journal.js','search.js','comments.js',avatar])
 pages = []
 nav_links=[('首页','','home'),('文章归档','archive/','archive'),('关于我','about/','person'),('旧博客','old/','book')]
 by_year={}
@@ -101,7 +112,7 @@ def sidebar(root,path):
 def comments(path,root):
     topic = path.removeprefix('old/').strip('/')
     return f'''<section class="comments" data-topic="{esc(topic)}" aria-label="评论区"><h2>评论</h2><div class="thread"><noscript>请启用 JavaScript 查看评论。</noscript></div></section>
-<script defer src="{root}comments.js"></script>'''
+<script defer src="{root}{thread_script}"></script>'''
 
 def page(path, heading, body, desc=description,tab=None):
     root='../'*path.count('/') or './'
@@ -124,8 +135,8 @@ def page(path, heading, body, desc=description,tab=None):
 <link rel="icon" href="{root}mark.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="{name}" href="{root}index.xml">
 <script>try{{const t=localStorage.getItem('sj-theme');if(t)document.documentElement.dataset.mode=t}}catch{{}}</script>
-<link rel="stylesheet" href="{root}style.css">
-<script defer src="{root}search.js"></script><script defer src="{root}journal.js"></script>
+<link rel="stylesheet" href="{root}{sheet}">
+<script defer src="{root}{index_script}"></script><script defer src="{root}{journal}"></script>
 </head><body data-root="{root}">
 <a href="#main" class="skip">跳到正文</a>
 <div class="layout">
@@ -148,23 +159,17 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span>{icon('out')}</a>'''
 
 def artwork(interactive,p):
-    # Letterpress-style line art. Both covers share a paper texture.
-    uid='cover-'+str(posts.index(p))
+    # Two index marks: a sheaf of turning leaves and a radial burst.
     if interactive:
-        backdrop='<stop stop-color="#101935"/><stop offset="1" stop-color="#314576"/>'
-        rays=''.join(f'<path d="M0 -{15+i%6} Q{(i%4)-2} -70 0 -{77+(i*23)%47}" transform="rotate({i*5})" opacity="{.36+.08*(i%8)}" stroke-width="{.7+.25*(i%4)}"/>' for i in range(72))
-        art='<g fill="none" stroke-linecap="round">'+''.join(f'<g transform="translate({x} {y}) scale({k})" stroke="{c}">{rays}</g>' for x,y,k,c in [(210,182,.71,'#a2cfff'),(446,118,1.16,'#ffcf91'),(644,183,.63,'#fda5ac'),(95,45,.32,'#d2b6ff'),(721,41,.22,'#fce0b7')])+'</g>'
-        art+=''.join(f'<circle cx="{(i*113)%800}" cy="{(i*i*3+37*i)%263}" r="{.4+i%4*.38}" opacity=".75" fill="#ffe6b6"/>' for i in range(171))
-    else:
-        backdrop='<stop stop-color="#f3ecdf"/><stop offset="1" stop-color="#dcd7ca"/>'
-        art='<circle cx="582" cy="77" r="46" fill="#d66042"/>'
-        for x,y,scale,color,degree in [(140,152,1.16,'#788a7d',-18),(393,145,1.18,'#264651',-32),(650,273,1.3,'#aa632b',18)]:
-            art+=f'<g transform="translate({x} {y}) rotate({degree}) scale({scale})" fill="none" stroke="{color}" stroke-width="1.1">'
-            art+=''.join(f'<rect x="-85" y="-105" width="170" height="210" rx="3" transform="rotate({i*3.5} 0 100)"/>' for i in range(23))+'</g>'
-    return f'''<svg aria-hidden="true" class="cover" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice">
-    <defs><linearGradient id="{uid}" x2="1" y2="1">{backdrop}</linearGradient>
-    <filter id="grain-{uid}"><feTurbulence type="fractalNoise" baseFrequency=".76" numOctaves="2" stitchTiles="stitch"/></filter></defs>
-    <rect width="800" height="260" fill="url(#{uid})"/>{art}<rect width="800" height="260" filter="url(#grain-{uid})" opacity=".13"/></svg>'''
+        shapes = []
+        for i in range(76):
+            a=i*360/76
+            y=10+(i*19%25)*.98
+            end=56+(i*11%15)
+            shapes.append(f'<path d="M100 {y:.1f}V{end}" opacity="{.5+(i*3%11)*.05:.2f}" transform="rotate({a:.1f} 100 77)"/>')
+        return '<svg aria-hidden="true" class="cover burst" viewBox="-150 0 500 154" preserveAspectRatio="xMidYMid meet" stroke="currentColor" stroke-width="1.25"><g>'+''.join(shapes)+'</g></svg>'
+    shapes=''.join(f'<rect x="62" y="24" width="76" height="106" rx="3" transform="rotate({-36+i*4} 100 77)"/>' for i in range(16))
+    return '<svg aria-hidden="true" class="cover leaves" viewBox="-150 0 500 154" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="1.1"><g>'+shapes+'</g></svg>'
 
 def feature(p):
     kind=esc(p['cat'])
