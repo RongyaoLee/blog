@@ -202,6 +202,10 @@ def build_archive(src: Path, out: Path, base: str):
         text = file.read_text(encoding='utf-8-sig')
         if ext in {'.xml', '.json', '.html'}:
             text = strip_signature(text)
+        # First publication of this undated page in the source branch (0bd76655).
+        if name in {'weiwoxueshe/index.html', 'index.json'}:
+            text = text.replace('0001-01-01T00:00:00Z', '2023-01-18T15:41:45+08:00')
+            text = text.replace('>0001-1-1</time>', '>2023-1-18</time>')
         if ext == '.html':
             pages.add(name)
             text = relocate(text, root)

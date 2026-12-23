@@ -17,7 +17,7 @@
   themeLabel();
   const filters=$('.filters');
   if(filters){
-    filters.hidden=false;
+    filters.parentElement.hidden=false;
     filters.addEventListener('click',e=>{
       const option=e.target.closest('[data-filter]');
       if(!option)return;
@@ -44,6 +44,26 @@
     }));
     hits.scrollTop=0;
   }
+  const quick=$('#quick'), matches=$('.matches');
+  quick.oninput=()=>{
+    const term=clean(quick.value);
+    matches.hidden=!term;
+    if(!term){matches.replaceChildren();return;}
+    const found=entries.filter(p=>clean(p.title+p.cat+p.date+p.text).includes(term));
+    matches.replaceChildren(...found.map(p=>{
+      const a=document.createElement('a');a.href=document.body.dataset.root+p.url;
+      a.textContent=p.title;return a;
+    }));
+    if(!found.length) matches.textContent='没有找到相关文章';
+  };
+  quick.onfocus=quick.oninput;
+  quick.onkeydown=e=>{
+    if(e.isComposing||matches.hidden)return;
+    if(e.key==='Escape')matches.hidden=true;
+    if(e.key==='Enter')matches.querySelector('a')?.click();
+    if(e.key==='ArrowDown'){e.preventDefault();matches.querySelector('a')?.focus()}
+  };
+  $('.quick').addEventListener('focusout',e=>{if(!e.currentTarget.contains(e.relatedTarget))matches.hidden=true});
   const open=()=>{
     input.value='';
     results();
@@ -67,7 +87,7 @@
     if(e.key==='ArrowUp') {e.preventDefault();(e.target.previousElementSibling||input).focus()}
   });
   document.addEventListener('keydown',e=>{
-    if(dialog.open||e.isComposing) return;
+    if(dialog.open||e.isComposing||e.target.closest('textarea,input,[contenteditable]')) return;
     if((e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)||((e.ctrlKey||e.metaKey)&&e.key==='k')){
       e.preventDefault();open();
     }
