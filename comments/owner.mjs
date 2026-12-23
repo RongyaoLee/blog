@@ -44,7 +44,7 @@ async function github(url, fields, token) {
   if (fields) headers['Content-Type']='application/x-www-form-urlencoded';
   if (token) headers.Authorization = 'Bearer '+token;
   const response = await fetch(url, {
-    method:fields ? 'POST' : 'GET', headers, redirect:'error',
+    method:fields ? 'POST' : 'GET', headers, redirect:'manual',
     body:fields ? new URLSearchParams(fields) : undefined,
     signal:AbortSignal.timeout(10000)
   });

@@ -30,7 +30,7 @@ function fixture(t) {
     }
   };
   t.mock.method(globalThis,'fetch',async (url,opts)=>{
-    assert.equal(opts.redirect,'error');
+    assert.equal(opts.redirect,'manual');
     assert.equal(opts.headers.Accept,'application/json');
     if (url === 'https://api.github.com/user') {
       state.reads++;

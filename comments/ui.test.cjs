@@ -60,7 +60,7 @@ function page(topic, hasBackup = false, local = new Map()) {
   const login = new Element('button'), panel = new Element(), undo = new Element();
   const identity = new Element(), tip = new Element();
   panel.hidden = undo.hidden = true;
-  area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp',ownerAvatar:'owner.webp'};
+  area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp',anime:'anime.webp',special:'special.webp',ownerAvatar:'owner.webp'};
   if (hasBackup) area.dataset.secondary = secondary;
   document.querySelector = key => key === '.comments[data-api]' ? area : null;
   document.createElement = tag => new Element(tag);
@@ -131,27 +131,32 @@ async function check(topic,offline) {
   p.message.value = text;
   p.message.dispatchEvent(new Event('input'));
   const seen = new Set([portrait(p.shuffle)]);
-  for (let i=1; i<40; ++i) {
+  for (let i=1; i<52; ++i) {
     p.shuffle.click();
     seen.add(portrait(p.shuffle));
   }
-  assert.equal(seen.size,40);
+  assert.equal(seen.size,52);
   p.browse.click();
   assert.equal(p.gallery.hidden,false);
-  assert.equal(p.gallery.children.length,40);
+  assert.equal(p.gallery.children.length,52);
   assert.deepEqual(new Set(p.gallery.children.map(portrait)),seen);
-  assert.deepEqual(p.styles.children.map(b => b.textContent),['精选','人物','猫咪','动物']);
+  assert.deepEqual(p.styles.children.map(b => b.textContent),['精选','动漫','人物','猫咪','动物']);
   const visible = () => p.gallery.children.filter(b => !b.hidden);
   const covered = new Set();
   for (const [i,tab] of p.styles.children.entries()) {
     tab.click();
     assert.equal(tab['aria-pressed'],'true');
-    assert.equal(visible().length,[8,12,12,8][i]);
-    if (i===2) assert.ok(visible().every(b => b.children[0].children[0].src==='extras.webp'));
+    assert.equal(visible().length,[8,12,12,12,8][i]);
+    if (i===0) assert.equal(visible()[4].children[0].children[0].src,'special.webp');
+    if (i===1) {
+      assert.equal(visible().filter(b=>b.children[0].children[0].src==='anime.webp').length,9);
+      assert.equal(visible().filter(b=>b.children[0].children[0].src==='special.webp').length,3);
+    }
+    if (i===3) assert.ok(visible().every(b => b.children[0].children[0].src==='extras.webp'));
     visible().forEach(b => covered.add(b));
   }
-  assert.equal(covered.size,40);
-  p.styles.children[offline ? 3 : 1].click();
+  assert.equal(covered.size,52);
+  p.styles.children[offline ? 4 : 1].click();
   const option = visible()[1];
   option.click();
   assert.equal(p.gallery.hidden,true);

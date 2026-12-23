@@ -19,20 +19,26 @@ const faceNames=['初音未来','毛利兰','四宫辉夜','藤原千花',
   '小橘猫','三花猫','奶牛猫','小黑猫',
   '银渐层','布偶猫','暹罗猫','灰白猫',
   '狸花猫','玳瑁猫','英短蓝猫','金渐层',
+  '蒙奇·D·路飞','漩涡鸣人','灶门炭治郎','芙莉莲','阿尼亚·福杰','灶门祢豆子',
+  '江户川柯南','立华奏','坂田银时','宫水三叶','三笠·阿克曼','L',
   '小狐狸','兔子','青蛙','小熊','花猫','熊猫','企鹅','猫头鹰'];
-const faceIndex=n=>n>=portraitBase&&n<portraitBase+32?n-portraitBase:32+n%8;
+const faceIndex=n=>n>=portraitBase&&n<portraitBase+44?n-portraitBase:44+n%8;
 function face(seed) {
   const index=faceIndex(seed);
-  if(index<32){
-    const tile=index%16;
+  if(index<44){
+    const special=index===16||index>=41;
+    const grid=special?2:index>=32?3:4;
+    const tile=index===16?0:index>=41?index-40:index>=32?index-32:index%16;
     const frame=make('span','sj-face sj-portrait'), img=make('img');
     img.alt=faceNames[index];
     img.decoding='async';
     img.loading='lazy';
-    img.style.left=-(tile%4)*100+'%';
-    img.style.top=-Math.floor(tile/4)*100+'%';
+    img.style.width=img.style.height=grid*100+'%';
+    img.style.left=-(tile%grid)*100+'%';
+    img.style.top=-Math.floor(tile/grid)*100+'%';
     img.onerror=()=>frame.replaceWith(face(index));
-    img.src=index<16?area.dataset.portraits:area.dataset.extras;
+    img.src=special?area.dataset.special:index>=32?area.dataset.anime:
+      index<16?area.dataset.portraits:area.dataset.extras;
     frame.append(img);
     return frame;
   }
@@ -162,14 +168,14 @@ const send=form.querySelector('[type="submit"]'), more=area.querySelector('.sj-m
 const shuffle=form.querySelector('.sj-shuffle'), draft=form.elements.message;
 const browse=form.querySelector('.sj-browse'), gallery=form.querySelector('#sj-avatars');
 const randomInt=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
-const choicesForFace=faceNames.map((_,i)=>i<32?portraitBase+i:((randomInt()&0x3ffffff8)|(i-32)));
+const choicesForFace=faceNames.map((_,i)=>i<44?portraitBase+i:((randomInt()&0x3ffffff8)|(i-44)));
 const styles=form.querySelector('.sj-styles');
-const albums=['精选','人物','猫咪','动物'];
-const albumOf=i=>i<4?0:i<16?1:i<20?0:i<32?2:3;
+const albums=['精选','动漫','人物','猫咪','动物'];
+const albumOf=i=>i<4?0:i<16?2:i<20?0:i<32?3:i<44?1:4;
 function showAlbum(id){
   Array.from(styles.children).forEach((button,i)=>button.setAttribute('aria-pressed',String(i===id)));
   Array.from(gallery.children).forEach((button,i)=>button.hidden=albumOf(i)!==id);
-  gallery.dataset.size=String(id===1||id===2?12:8);
+  gallery.dataset.size=String(id>=1&&id<=3?12:8);
 }
 let seed, bag=[];
 function selectFace(index) {
