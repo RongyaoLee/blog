@@ -42,8 +42,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public
+          name: github-pages-${{ github.run_attempt }}
+      - name: Wait for the published archive to be indexed
+        run: sleep 8
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
       - name: Report Pages certificate status
         if: contains(steps.pages.outputs.base_url, 'shuijing.win')
         env:
