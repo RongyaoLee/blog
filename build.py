@@ -123,8 +123,8 @@ if api and not re.fullmatch(r'https://[a-z0-9.-]+|http://127\.0\.0\.1:[0-9]+',ap
 def comments(path,root):
     if not api: return ''
     topic = path.strip('/')
-    return f'''<section class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" aria-label="评论区">
-<h2>评论</h2>
+    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" aria-label="评论区">
+<h2>{"留言板" if topic == "notes/guestbook" else "评论"}</h2>
 <noscript>请启用 JavaScript 查看评论。</noscript>
 <form hidden>
 <div class="sj-box">
@@ -145,7 +145,7 @@ def comments(path,root):
 <div role="status" class="sj-notice"></div>
 <button class="sj-more" type="button" hidden>查看更多</button>
 </section>
-<script defer src="{root}{thread_script}"></script>'''
+<script defer fetchpriority="low" src="{root}{thread_script}"></script>'''
 
 def page(path, heading, body, desc=description,tab=None):
     root='../'*path.count('/') or './'
@@ -207,11 +207,12 @@ def feature(p):
     kind=esc(p['cat'])
     interactive=p['url']=='fireworks.html'
     subtitle='互动网页' if interactive else f"{1+len(p['text'])//400} 分钟阅读"
-    return f'''<a class="feature" data-kind="{kind}" href="./{p['url']}">
+    reply = f'<a class="comment-link" href="./{p["url"]}#comments">评论</a>' if api and 'content' in p else ''
+    return f'''<article class="feature" data-kind="{kind}">
     {illustration(p)}
     <div class="copy"><span class="tag">{kind}</span>
-    <h2>{esc(p['title'])}</h2><p>{esc(p['summary'])}</p>
-    <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{icon('clock')}{subtitle}</div></div></a>'''
+    <h2><a class="feature-title" href="./{p['url']}">{esc(p['title'])}</a></h2><p>{esc(p['summary'])}</p>
+    <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{icon('clock')}{subtitle}{reply}</div></div></article>'''
 def classic(heading,path,date):
     preview=illustration({'url':'old/'+path})
     return f'<a class="classic" href="./old/{path}">{preview}<span>{esc(heading)}</span><time datetime="{date}">{date.replace("-", ".")}</time>{icon("out")}</a>'
@@ -220,7 +221,7 @@ home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{f
 <div class="pieces">{''.join(feature(p) for p in posts[:6])}</div>
 </section><section class="classics"><div class="headline"><h2>旧博客精选</h2><a href="./old/">进入旧博客 {icon("out")}</a></div>
 <div class="classic-list">{''.join(classic(*item) for item in oldposts[:3])}</div></section>'''
-page('', '', home)
+page('', '', home + comments('notes/guestbook', './'))
 for p in posts:
     if 'content' not in p: continue
     page(p['url'], p['title'], f'''<article class="reading"><a class="return" href="../../archive/">{icon('back')} 文章归档</a>

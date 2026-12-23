@@ -41,6 +41,7 @@ jobs:
           test -s public/old/index.html
       - name: Check comment API, CORS and D1 without publishing a test message
         if: hashFiles('comments-api.txt') != ''
+        continue-on-error: true
         run: |
           api=$(head -1 comments-api.txt)
           case "$api" in

@@ -171,3 +171,11 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 .sj-author{flex-wrap:wrap;gap:2px 10px}
 .sj-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 .sj-message small{font-size:12px}
+
+.feature{position:relative}
+.feature-title::after{content:"";position:absolute;inset:0}
+.comment-link{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:32px;margin:-6px 0 -6px auto;padding:0 2px;color:var(--accent);font-weight:550}
+.comment-link:hover{text-decoration:underline}
+.comments{scroll-margin-top:20px}
+main>.comments{background:var(--card);padding:clamp(18px,3vw,32px);border:0;border-radius:16px;margin:36px 0 0;box-shadow:0 2px 6px #141c2e06,0 7px 24px #141c2e04}
+@media(max-width:395px){.comment-link{min-height:26px}.details{column-gap:4px}}

@@ -323,6 +323,13 @@ form.addEventListener('submit',async e=>{
   }finally{send.disabled=shuffle.disabled=false}
 });
 form.hidden=false;
-load();
+if('IntersectionObserver' in window){
+  const io=new IntersectionObserver(entries=>{
+    if(!entries.some(entry=>entry.isIntersecting))return;
+    io.disconnect();
+    load();
+  },{rootMargin:'230px 0px'});
+  io.observe(area);
+}else load();
 })();
 
