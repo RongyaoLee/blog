@@ -1,0 +1,28 @@
+{
+  "name": "shuijing-comments",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "SITE_ORIGIN": ""
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shuijing-comments-db"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "POST_LIMIT",
+      "namespace_id": "581425922",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ]
+}

@@ -1,136 +1,210 @@
 (() => {
-  'use strict';
-  const section = document.querySelector('section.comments[data-topic]');
-  if (!section) return;
-  const area = section.querySelector('.thread');
-  const topic = section.dataset.topic;
-  const walineBase = ''; // Set only after confirming control of the service and its database.
-  const issueTitle = '[评论] /' + topic + '/';
-  const repoId = 581425922;
-  const api = 'https://api.github.com';
-  const element = (type, text) => {
-    const node = document.createElement(type);
-    if (text !== undefined) node.textContent = text;
-    return node;
+'use strict';
+const area=document.querySelector('.comments[data-api]');
+if(!area)return;
+const endpoint=new URL('/comments',area.dataset.api);
+endpoint.searchParams.set('topic',area.dataset.topic);
+
+function face(seed) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 20;
+  canvas.className = 'sj-face';
+  canvas.style.imageRendering = 'pixelated';
+  canvas.setAttribute('aria-hidden', 'true');
+  const g = canvas.getContext('2d');
+  const kind = seed % 8;
+  let state = (seed ^ 0x6ac9956d) >>> 0;
+  function pick(a) {
+    state = (Math.imul(state ^ (state >>> 16), 0x45d9f3b) + 0x7491) >>> 0;
+    return a[(state >>> 12) % a.length];
+  }
+  const [bg, fur, shade, ink] = [
+    ['#a5e3e0', '#ff984e', '#c65a36', '#462942'], // fox
+    ['#bcbae9', '#fff5e4', '#e5b1bd', '#49334f'], // rabbit
+    ['#f9dea1', '#9dd873', '#559a68', '#1e4342'], // frog
+    ['#a7d5f4', '#c68a57', '#955939', '#472d32'], // bear
+    ['#ffc6ab', '#8588c0', '#565780', '#292746'], // tabby
+    ['#b6e2be', '#fff8e8', '#d6c7b6', '#2c3043'], // panda
+    ['#f8cb79', '#38567f', '#22345a', '#152343'], // penguin
+    ['#f8c4d4', '#ac77ae', '#754980', '#372844']  // owl
+  ][kind];
+  const milk = '#fff3da', blush = pick(['#ef8c8d', '#f69786', '#ffafa9']);
+  const scarf = pick(['#e55057', '#169b91', '#7b59ac', '#337bc4', '#dd7b31']);
+  const paper = pick([bg, bg, '#a9dedd', '#bdd2fb', '#f7d6a8', '#f4c9dd']);
+  const pen = (x,y,w,h,c) => { g.fillStyle = c; g.fillRect(x,y,w,h); };
+  const dot = (x,y,c) => pen(x,y,1,1,c);
+  const pair = (x,y,w,h,c) => { pen(x,y,w,h,c); pen(20-x-w,y,w,h,c); };
+  const oval = (y, widths, c) => widths.forEach((r,i) => pen(10-r,y+i,2*r,1,c));
+  const roundEars = (x,y,c) => {
+    pair(x+1,y,4,6,c);
+    pair(x,y+1,6,4,c);
   };
-  const css = element('style', `
-    .comments[data-topic]{margin:2.7rem 0 3.4rem;padding:28px 0;border-top:1px solid var(--line,#d9dee6);border-bottom:1px solid var(--line,#d9dee6);font:15px/1.8 var(--sans,system-ui,sans-serif);overflow-wrap:anywhere}
-    .comments[data-topic]>h2{margin:0 0 16px;padding:0;font:600 22px/1.4 var(--sans,system-ui,sans-serif);border:none}
-    .comments .thread .sj-msg{margin:0 0 18px;padding:0 0 18px;border-bottom:1px solid var(--line,#d9dee6)}
-    .comments .thread .sj-msg p{margin:6px 0 0;white-space:pre-wrap;max-height:24rem;overflow:auto}
-    .comments .thread .sj-msg time,.comments .sj-info{font-size:13px;color:var(--soft,#596275)}
-    .comments .thread .sj-msg time{margin-left:12px}
-    .comments .thread .sj-action{display:inline-flex;align-items:center;min-height:40px;margin:10px 0 0 0;font:500 15px/1.5 var(--sans,system-ui,sans-serif);color:var(--accent,#304fe0);background:none;cursor:pointer;border:0}
-    .comments .thread .sj-action:hover{text-decoration:underline;text-underline-offset:4px}
-  `);
-  document.head.append(css);
-  const status = element('p', '正在读取评论…');
-  status.className = 'sj-info';
-  status.setAttribute('role','status');
-  const list = element('div');
-  const actions = element('div');
-  area.replaceChildren(list, status, actions);
-
-  function link(caption, href) {
-    const action = element('a', caption + ' ↗');
-    action.href = href;
-    action.target = '_blank';
-    action.rel = 'noopener noreferrer';
-    action.className = 'sj-action';
-    actions.replaceChildren(action);
+  pen(0,0,20,20,paper);
+  dot(1,8,milk); dot(18,15,milk);
+  pen(4,16,12,4,ink); pen(5,17,10,3,fur);
+  if (kind===1) {
+    pair(5,0,2,9,ink); pair(4,1,4,8,ink);
+    pair(5,1,2,7,fur); pair(6,2,1,5,blush);
+  } else if (kind===3 || kind===5) {
+    roundEars(2,3,ink);
+    if (kind===3) { pair(3,4,4,4,fur); pair(4,5,2,2,shade); }
+  } else if ([0,4,7].includes(kind)) {
+    for (let i=0;i<7;i++) pair(2,2+i,Math.min(2+i,7),1,ink);
+    for (let i=0;i<5;i++) pair(3,4+i,1+i,1,fur);
+    pair(4,6,1,2,kind===7?shade:blush);
+    pair(4,7,2,1,kind===7?shade:blush);
   }
-
-  async function get(path) {
-    const response = await fetch(api + path, {
-      credentials:'omit', referrerPolicy:'no-referrer',
-      signal:AbortSignal.timeout(9000), headers:{Accept:'application/vnd.github.text+json'}
-    });
-    if (!response.ok) throw Error('GitHub unavailable');
-    return response.json();
-  }
-
-  function render(message, ownerId) {
-    const text = message.body_text ?? message.body;
-    if (!text || !text.trim()) return;
-    const row = element('div');
-    row.className = 'sj-msg';
-    const name = message.user?.id === ownerId ? 'Shuijing' : message.user?.login || '读者';
-    const date = element('time', message.created_at.slice(0,10).replaceAll('-', '.'));
-    date.dateTime = message.created_at;
-    row.append(element('strong', name), date, element('p', text));
-    list.append(row);
-  }
-
-  async function github() {
-    const repo = await get('/repositories/' + repoId);
-    if (repo.id !== repoId || !repo.has_issues || !/^[\w.-]+\/[\w.-]+$/.test(repo.full_name)) throw Error();
-    const base = 'https://github.com/' + repo.full_name + '/issues';
-    link('在 GitHub 上查看讨论', base);
-    const endpoint = '/repos/' + repo.full_name + '/issues';
-    let issue;
-    // Always use the earliest thread with this exact permalink. Ignore pull requests.
-    for (let page=1; !issue; page++) {
-      const issues = await get(endpoint + '?state=all&sort=created&direction=asc&per_page=100&page=' + page);
-      issue = issues.find(i => !i.pull_request && i.title === issueTitle);
-      if (issues.length < 100) break;
-      if (!issue && page >= 10) throw Error('Too many pages');
-    }
-    if (!issue) {
-      status.textContent = '还没有评论。登录 GitHub 后，保留预填标题并在正文里写下留言。评论会公开显示。';
-      link('写下第一条评论', base + '/new?title=' + encodeURIComponent(issueTitle));
-      return;
-    }
-    const url = base + '/' + issue.number;
-    const closed = issue.locked || issue.state === 'closed';
-    link(closed ? '查看原讨论' : '在 GitHub 上留言', url + (closed ? '' : '#issuecomment-new'));
-    render(issue, repo.owner.id);
-    if (issue.comments) {
-      const replies = await get(endpoint + '/' + issue.number + '/comments?per_page=100');
-      replies.forEach(item => render(item, repo.owner.id));
-    }
-    status.textContent = (issue.comments > 100 ? '完整对话见 GitHub。' : '') +
-      (closed ? '本篇评论已关闭。' : '留言需登录 GitHub，发布后会在这里公开显示。');
-  }
-
-  async function waline() {
-    const assets = 'https://unpkg.com/@waline/client@v3/dist/';
-    const style = element('link');
-    style.rel = 'stylesheet';
-    style.href = assets + 'waline.css';
-    document.head.append(style);
-    const {init} = await import(assets + 'waline.js');
-    init({el:list, serverURL:walineBase, path:encodeURI('/' + topic + '/'),
-          lang:'zh-CN', dark:'html[data-mode="dark"]', login:'enable',
-          pageview:false, reaction:false, emoji:false, imageUploader:false});
-    status.textContent = '';
-  }
-
-  async function start() {
-    actions.replaceChildren();
-    list.replaceChildren();
-    status.textContent = '正在读取评论…';
-    try {
-      if (walineBase) await waline();
-      else await github();
-    } catch {
-      status.textContent = '暂时无法读取全部评论。';
-      if (!walineBase && !actions.childElementCount && /^[\w-]+\.github\.io$/i.test(location.hostname)) {
-        link('打开 GitHub 讨论列表', 'https://github.com/' + location.hostname.split('.')[0] + '/blog/issues');
-      }
-      const retry = element('button','重新加载');
-      retry.type = 'button';
-      retry.className = 'sj-action';
-      retry.style.marginRight = '18px';
-      retry.onclick = start;
-      actions.prepend(retry);
+  const shape = kind===0 ? [3,5,6,7,8,9,8,7,6,5,4,3] :
+                kind===2 ? [4,6,7,8,9,9,9,9,8,7,6,4] :
+                kind===6 ? [3,5,6,7,7,8,8,8,8,8,7,6,4] :
+                           [4,6,7,7,8,8,8,8,8,7,6,4];
+  const top = 17-shape.length;
+  oval(top,shape,ink);
+  const inner = shape.slice(1,-1).map(w=>w-1);
+  oval(top+1,inner,shade);
+  oval(top+1,inner.slice(0,-1),fur);
+  let eyeY=10, eyeX=6;
+  if (kind===0) {
+    oval(12,[6,5,4,3],milk);
+    pair(2,10,2,1,milk); pair(3,11,3,1,milk);
+    pen(8,11,4,2,fur);
+  } else if (kind===2) {
+    roundEars(3,3,ink); pair(4,4,4,5,fur); pair(3,5,6,4,fur);
+    pair(4,5,4,4,milk); eyeY=6; eyeX=5;
+    oval(14,[5,3],'#d8ef95');
+  } else if (kind===3) {
+    oval(11,[2,3,3,3,2],milk);
+    pair(5,8,2,1,shade);
+  } else if (kind===4) {
+    pen(9,6,2,3,shade); pair(6,6,1,2,shade);
+    pair(3,10,2,1,shade); pair(3,12,2,1,shade);
+    oval(12,[2,4,4,3],milk);
+  } else if (kind===5) {
+    pair(5,8,3,5,ink); pair(4,9,5,3,ink);
+    pair(6,9,2,3,'#626178');
+  } else if (kind===6 || kind===7) {
+    pair(5,8,4,6,milk); pair(4,9,6,4,milk);
+    oval(12,[5,6,5,3],milk);
+    if (kind===7) {
+      pair(4,7,3,1,shade); pair(6,8,3,1,shade);
+      pair(5,9,4,4,'#ffce62');
     }
   }
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(entries => {
-      if (!entries.some(e => e.isIntersecting)) return;
-      observer.disconnect();
-      start();
-    }, {rootMargin:'240px'});
-    observer.observe(section);
-  } else start();
+  const wink = pick([false,false,false,false,false,true]);
+  for (const x of [eyeX,18-eyeX]) {
+    if (wink && x>9) {
+      pen(x,eyeY+1,2,1,ink); dot(x-1,eyeY,ink);
+    } else {
+      pen(x,eyeY,2,kind===7?3:2,ink);
+      dot(x,eyeY,'#ffffff');
+    }
+  }
+  if (kind===2) {
+    pen(7,12,6,1,ink); pair(6,11,1,1,ink); pair(4,10,2,1,blush);
+  } else if (kind>=6) {
+    pen(8,12,4,1,'#ffb245'); pen(9,13,2,1,'#df692b');
+    if (kind===6) pair(5,12,2,1,blush);
+  } else {
+    pair(4,12,2,1,blush);
+    pen(9,12,2,1,kind===1?blush:ink);
+    if (kind===1 || kind===4) { pair(8,14,1,1,ink); pen(9,13,2,1,ink); }
+    else { pen(9,13,2,1,ink); if (kind===3) pen(8,14,4,1,ink); }
+  }
+  pen(5,17,10,2,scarf); pen(12,18,2,2,scarf);
+  pen(7,17,3,1,milk); dot(13,18,milk);
+  if (pick([true,false])) {
+    const x=pick([1,18]);
+    pen(x-1,1,3,1,'#fff9db'); pen(x,0,1,3,'#fff9db');
+  }
+  return canvas;
+}
+
+const make=(tag,cls,content)=>{
+  const n=document.createElement(tag);
+  if(cls)n.className=cls;
+  if(content!==undefined)n.textContent=content;
+  return n;
+};
+const list=area.querySelector('.thread'), form=area.querySelector('form');
+const state=area.querySelector('.sj-notice'), result=area.querySelector('.sj-result');
+const send=form.querySelector('[type="submit"]'), more=area.querySelector('.sj-more');
+const shuffle=form.querySelector('.sj-shuffle'), draft=form.elements.message;
+let seed;
+function newFace() {
+  seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+  shuffle.replaceChildren(face(seed));
+}
+newFace();
+shuffle.onclick=newFace;
+
+async function api(url,body) {
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),10000);
+  try {
+    const opt={credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal};
+    if(body)Object.assign(opt,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const response=await fetch(url,opt);
+    const data=await response.json();
+    if(!response.ok)throw Object.assign(new Error(),{messageForReader:data.error});
+    return data;
+  }finally{clearTimeout(timeout)}
+}
+const when=new Intl.DateTimeFormat('zh-CN',{
+  year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false
+});
+const known=new Set();
+function render(item,prepend=false){
+  if(known.has(item.id))return;
+  known.add(item.id);
+  const row=make('article','sj-message'), body=make('div');
+  const title=make('div','sj-author'),date=make('time','',when.format(item.created));
+  date.dateTime=new Date(item.created).toISOString();
+  title.append(make('strong','',item.nickname),date);
+  const tags=[item.browser,item.region?'IP 属地 '+item.region:''].filter(Boolean);
+  body.append(title,make('p','sj-text',item.message));
+  if(tags.length)body.append(make('small','',tags.join(' · ')));
+  row.append(face(item.avatar),body);
+  if(prepend)list.prepend(row);else list.append(row);
+}
+
+let before=0;
+async function load() {
+  more.disabled=true;
+  state.textContent='正在读取留言…';
+  const url=new URL(endpoint);
+  if(before)url.searchParams.set('before',before);
+  try {
+    const page=await api(url);
+    for(const item of page.items)render(item);
+    if(page.items.length)before=page.items.at(-1).id;
+    state.textContent=known.size?'':'还没有留言。';
+    more.hidden=!page.more;
+    more.textContent='查看更多';
+  }catch{
+    state.textContent='暂时无法读取留言。';
+    more.textContent='重新加载';
+    more.hidden=false;
+  }finally{more.disabled=false}
+}
+more.onclick=load;
+form.addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(send.disabled)return;
+  const data=Object.fromEntries(new FormData(form));
+  if(!data.message.trim()){result.textContent='先写点内容吧。';draft.focus();return}
+  send.disabled=shuffle.disabled=true;
+  result.textContent='正在发表…';
+  try{
+    const {item}=await api(endpoint,{...data,avatar:seed});
+    render(item,true);
+    if(draft.value===data.message)draft.value='';
+    state.textContent='';
+    result.textContent='已发表。';
+  }catch(err){
+    result.textContent=err.messageForReader||'发表未确认，内容已保留，请刷新评论后再试。';
+    if(more.hidden){more.hidden=false;more.textContent='重新加载';before=0}
+  }finally{send.disabled=shuffle.disabled=false}
+});
+form.hidden=false;
+load();
 })();

@@ -110,9 +110,36 @@ def filters():
     options=''.join(f'<button type="button" data-filter="{esc(k)}" aria-pressed="{str(not k).lower()}">{esc(k or "全部")}</button>' for k in ['']+kinds)
     return f'<div hidden><div class="filters" role="group" aria-label="筛选近作">{options}</div></div>'
 
+# Only enable submission after a verified deployment is configured.
+config = src/'comments-api.txt'
+api = os.environ.get('COMMENTS_API', config.read_text('utf-8').strip() if config.exists() else '')
+if api and not re.fullmatch(r'https://[a-z0-9.-]+|http://127\.0\.0\.1:[0-9]+',api):
+    raise ValueError('Use just the HTTPS origin for the comment service')
 def comments(path,root):
+    if not api: return ''
     topic = path.strip('/')
-    return f'''<section class="comments" data-topic="{esc(topic)}" aria-label="评论区"><h2>评论</h2><div class="thread"><noscript>请启用 JavaScript 查看评论。</noscript></div></section>
+    return f'''<section class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" aria-label="评论区">
+<h2>评论</h2>
+<noscript>请启用 JavaScript 查看评论。</noscript>
+<form hidden>
+<div class="sj-box">
+  <div class="sj-head">
+  <button type="button" class="sj-shuffle" aria-label="随机换个头像" title="随机换个头像"></button>
+  <input type="text" name="nickname" aria-label="昵称（选填）" placeholder="匿名访客 · 昵称选填" maxlength="20" autocomplete="off">
+  </div>
+  <input name="website" tabindex="-1" hidden autocomplete="off" aria-hidden="true">
+  <textarea name="message" placeholder="写下你的想法…" aria-label="评论内容" required maxlength="1000" rows="3"></textarea>
+</div>
+<div class="sj-foot">
+  <small>无需登录。留言会公开显示浏览器版本和大致 IP 属地，完整 IP 不公开。</small>
+  <button type="submit" class="sj-post">发表评论</button>
+</div>
+<div class="sj-result" role="status"></div>
+</form>
+<div class="thread"></div>
+<div role="status" class="sj-notice"></div>
+<button class="sj-more" type="button" hidden>查看更多</button>
+</section>
 <script defer src="{root}{thread_script}"></script>'''
 
 def page(path, heading, body, desc=description,tab=None):

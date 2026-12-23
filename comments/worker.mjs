@@ -1,0 +1,120 @@
+// GitHub Pages serves the journal. Only this Worker writes to D1.
+const provinces = {
+  AH:'安徽',BJ:'北京',CQ:'重庆',FJ:'福建',GD:'广东',GS:'甘肃',GX:'广西',
+  GZ:'贵州',HA:'河南',HB:'湖北',HE:'河北',HI:'海南',HK:'香港',HL:'黑龙江',
+  HN:'湖南',JL:'吉林',JS:'江苏',JX:'江西',LN:'辽宁',MO:'澳门',NM:'内蒙古',
+  NX:'宁夏',QH:'青海',SC:'四川',SD:'山东',SH:'上海',SN:'陕西',SX:'山西',
+  TJ:'天津',TW:'台湾',XJ:'新疆',XZ:'西藏',YN:'云南',ZJ:'浙江'
+};
+const numeric = {
+  11:'北京',12:'天津',13:'河北',14:'山西',15:'内蒙古',21:'辽宁',22:'吉林',23:'黑龙江',
+  31:'上海',32:'江苏',33:'浙江',34:'安徽',35:'福建',36:'江西',37:'山东',41:'河南',
+  42:'湖北',43:'湖南',44:'广东',45:'广西',46:'海南',50:'重庆',51:'四川',52:'贵州',
+  53:'云南',54:'西藏',61:'陕西',62:'甘肃',63:'青海',64:'宁夏',65:'新疆',
+  71:'台湾',81:'香港',82:'澳门'
+};
+const countries = new Intl.DisplayNames(['zh-Hans'],{type:'region',fallback:'none'});
+function region(cf) {
+  const code=cf?.country;
+  if(!code || !/^[A-Z]{2}$/.test(code) || code==='XX' || code==='ZZ')return '';
+  if(code==='CN')return provinces[cf.regionCode] || numeric[cf.regionCode] || '中国';
+  return countries.of(code)||'';
+}
+function browser(ua) {
+  // Publish only the browser family and major version, never a raw UA string.
+  for(const [name,pattern] of [
+    ['微信',/MicroMessenger\/(\d{1,4})/i],
+    ['QQ 浏览器',/M?QQBrowser\/(\d{1,4})/i],
+    ['Edge',/Edg(?:e|A|iOS)?\/(\d{1,4})/i],
+    ['Opera',/(?:OPR|OPiOS)\/(\d{1,4})/i],
+    ['Firefox',/(?:Firefox|FxiOS)\/(\d{1,4})/i],
+    ['Samsung Internet',/SamsungBrowser\/(\d{1,4})/i],
+    ['Chrome',/(?:Chrome|CriOS)\/(\d{1,4})/i],
+    ['Safari',/Version\/(\d{1,4}).+Safari/i]
+  ]) {
+    const match=pattern.exec(ua);
+    if(match)return name+' '+match[1];
+  }
+  return '';
+}
+const schema=[
+  `CREATE TABLE IF NOT EXISTS comments(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    topic TEXT NOT NULL,
+    nickname TEXT NOT NULL,
+    message TEXT NOT NULL,
+    avatar INTEGER NOT NULL,
+    browser TEXT NOT NULL,
+    region TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0
+  )`,
+  'CREATE INDEX IF NOT EXISTS thread ON comments(topic,hidden,id DESC)'
+];
+let ready;
+async function initialize(db) {
+  if(!ready)ready=db.batch(schema.map(sql=>db.prepare(sql))).catch(err=>{ready=undefined;throw err});
+  await ready;
+}
+const columns='id,nickname,message,avatar,browser,region,created';
+const clean=value=>typeof value==='string'?value.normalize('NFC').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
+
+export default {
+  async fetch(req,env) {
+    const url=new URL(req.url);
+    if(url.pathname!=='/comments')return new Response('Not found',{status:404});
+    const origin=req.headers.get('Origin');
+    const allowed=(env.SITE_ORIGIN||'').split(',').map(s=>s.trim());
+    if(!origin || origin==='null' || !allowed.includes(origin))return new Response(null,{status:403});
+    const headers={
+      'Access-Control-Allow-Origin':origin,'Vary':'Origin',
+      'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers':'Content-Type',
+      'Access-Control-Max-Age':'600','Cache-Control':'no-store',
+      'X-Content-Type-Options':'nosniff'
+    };
+    const send=(body,status=200)=>Response.json(body,{headers,status});
+    const error=(message,status=400)=>send({error:message},status);
+    if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
+    if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
+    const topic=url.searchParams.get('topic')||'';
+    if(!/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
+    try {
+      if(req.method==='GET') {
+        const before=Number(url.searchParams.get('before')??Number.MAX_SAFE_INTEGER);
+        if(!Number.isSafeInteger(before)||before<1)return error('页码无效。');
+        await initialize(env.DB);
+        const {results}=await env.DB.prepare(
+          'SELECT '+columns+' FROM comments WHERE topic=? AND hidden=0 AND id<? ORDER BY id DESC LIMIT 21'
+        ).bind(topic,before).all();
+        return send({items:results.slice(0,20),more:results.length>20});
+      }
+      if(req.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return error('请求格式无效。',415);
+      const length=Number(req.headers.get('Content-Length'));
+      if(!length||length>8192)return error('请缩短留言后重试。',413);
+      // The platform holds a temporary rate-limit counter. No IP column or IP lookup API.
+      const key=req.headers.get('CF-Connecting-IP')||'unknown';
+      if(!(await env.POST_LIMIT.limit({key})).success)return error('留言太快了，请稍后再试。',429);
+      const data=await req.json().catch(()=>null);
+      if(!data||data.website)return error('请检查留言内容。');
+      const nickname=clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
+      const message=clean(data.message);
+      if(nickname.length>20||!message||message.length>1000)return error('昵称限 20 字，留言限 1 到 1000 字。');
+      if(/^(?:shuijing|水镜|站长|博主|管理员|admin)(?:[\s✓✔☑️]*)$/iu.test(nickname.normalize('NFKC')))return error('请换一个昵称。');
+      if((message.match(/https?:\/\//ig)||[]).length>3)return error('请减少留言中的链接。');
+      const avatar=Number.isInteger(data.avatar)&&data.avatar>=0&&data.avatar<=2147483647
+        ?data.avatar:crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+      const now=Date.now();
+      await initialize(env.DB);
+      const item=await env.DB.prepare(
+        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created) '+
+        'SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS '+
+        '(SELECT id FROM comments WHERE topic=? AND message=? AND created>? LIMIT 1) RETURNING '+columns
+      ).bind(topic,nickname,message,avatar,browser(req.headers.get('User-Agent')||''),region(req.cf),now,
+        topic,message,now-60000).first();
+      return item?send({item},201):error('这条留言刚刚已经发表。',409);
+    }catch{
+      return error('评论服务暂时不可用，请稍后重试。',503);
+    }
+  }
+};
