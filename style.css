@@ -157,6 +157,17 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 .sj-box input,.sj-box textarea{background:transparent;border:0;font:inherit;color:inherit;min-width:0;padding:0}
 .sj-shuffle{display:grid;place-items:center;flex:none;min-width:44px;min-height:44px;border-radius:12px}
 .sj-shuffle .sj-face{width:44px;height:44px}
+.sj-portrait{position:relative;overflow:hidden;background:var(--tint)}
+.sj-portrait img{position:absolute;width:400%;height:400%;max-width:none}
+.sj-browse{font-size:13px;color:var(--accent);padding:0 8px;border-radius:9px;white-space:nowrap}
+.sj-browse:hover,.sj-browse[aria-expanded=true]{background:var(--tint)}
+#sj-avatars{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;max-width:454px;margin:14px auto 4px}
+#sj-avatars button{display:grid;place-items:center;border-radius:12px;min-width:0;padding:3px}
+#sj-avatars button:is(:focus-visible,[aria-pressed=true]){outline:2px solid var(--accent);outline-offset:-1px}
+#sj-avatars button:hover{background:var(--tint)}
+#sj-avatars .sj-face{width:min(100%,44px);height:auto;aspect-ratio:1}
+@media(max-width:610px){#sj-avatars{grid-template-columns:repeat(4,minmax(0,1fr));max-width:240px}}
+@media(max-width:420px){.sj-head{gap:8px}.sj-browse{padding:0 4px}.sj-identity input::placeholder{font-size:13px}}
 .sj-shuffle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .sj-identity{min-width:0;flex:1}
 .sj-identity #sj-avatar-tip{display:block;font-size:12px;line-height:1.55;margin-top:2px}

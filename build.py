@@ -51,7 +51,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js']:
+for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 put('.nojekyll','')
@@ -93,6 +93,7 @@ def versioned(filename):
     return target
 
 index_script, thread_script, avatar, touch = map(versioned, ['search.js','comments.js','avatar.webp','touch.png'])
+portraits = versioned('portraits.webp')
 # Inline the small stylesheet so a slow round trip never blocks first paint.
 critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('" + prefix + "old/")
 # Bundle the light UI with the document. Search data still loads on demand.
@@ -123,7 +124,7 @@ if api and not re.fullmatch(r'https://[a-z0-9.-]+|http://127\.0\.0\.1:[0-9]+',ap
 def comments(path,root):
     if not api: return ''
     topic = path.strip('/')
-    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" aria-label="评论区">
+    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" data-portraits="{root}{portraits}" aria-label="评论区">
 <h2>{"留言板" if topic == "notes/guestbook" else "评论"}</h2>
 <noscript>请启用 JavaScript 查看评论。</noscript>
 <form hidden>
@@ -132,9 +133,11 @@ def comments(path,root):
   <button type="button" class="sj-shuffle" aria-label="随机换个头像" aria-describedby="sj-avatar-tip" title="点击头像可更换"></button>
   <div class="sj-identity">
   <input type="text" name="nickname" aria-label="昵称（选填）" placeholder="匿名访客 · 昵称选填" maxlength="20" autocomplete="off">
-  <small id="sj-avatar-tip">头像随机生成，点击头像可更换</small>
+  <small id="sj-avatar-tip">点击头像随机更换</small>
   </div>
+  <button type="button" class="sj-browse" aria-expanded="false" aria-controls="sj-avatars">选头像</button>
   </div>
+  <div id="sj-avatars" role="group" aria-label="选择头像" hidden></div>
   <input name="website" tabindex="-1" hidden autocomplete="off" aria-hidden="true">
   <textarea name="message" placeholder="写下你的想法…" aria-label="评论内容" required maxlength="1000" rows="3"></textarea>
 </div>

@@ -5,7 +5,28 @@ if(!area)return;
 const endpoint=new URL('/comments',area.dataset.api);
 endpoint.searchParams.set('topic',area.dataset.topic);
 
+// A small reserved range keeps existing animal seeds stable across releases.
+const portraitBase=2147483600;
+const faceNames=['初音未来','毛利兰','四宫辉夜','藤原千花',
+  '栗色卷发与眼镜','双丸子头','蓬松卷发','紫色长发与眼镜',
+  '黑色中分短发','长辫与圆眼镜','银发与眼镜','高马尾',
+  '棕色短发与眼镜','樱桃发夹','蓝色挑染','金色卷发与眼镜',
+  '小狐狸','兔子','青蛙','小熊','花猫','熊猫','企鹅','猫头鹰'];
+const faceIndex=n=>n>=portraitBase&&n<portraitBase+16?n-portraitBase:16+n%8;
 function face(seed) {
+  const index=faceIndex(seed);
+  if(index<16){
+    const frame=make('span','sj-face sj-portrait'), img=make('img');
+    img.alt=faceNames[index];
+    img.decoding='async';
+    img.loading='lazy';
+    img.style.left=-(index%4)*100+'%';
+    img.style.top=-Math.floor(index/4)*100+'%';
+    img.onerror=()=>frame.replaceWith(face(index));
+    img.src=area.dataset.portraits;
+    frame.append(img);
+    return frame;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 20;
   canvas.className = 'sj-face';
@@ -130,15 +151,45 @@ const list=area.querySelector('.thread'), form=area.querySelector('form');
 const state=area.querySelector('.sj-notice'), result=area.querySelector('.sj-result');
 const send=form.querySelector('[type="submit"]'), more=area.querySelector('.sj-more');
 const shuffle=form.querySelector('.sj-shuffle'), draft=form.elements.message;
-let seed;
-function newFace() {
-  const random=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
-  // Change the animal as well as its colours on every click.
-  seed=seed===undefined ? random : (random & ~7) | ((seed%8+1+random%7)%8);
+const browse=form.querySelector('.sj-browse'), gallery=form.querySelector('#sj-avatars');
+const randomInt=()=>crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+const choicesForFace=faceNames.map((_,i)=>i<16?portraitBase+i:((randomInt()&0x3ffffff8)|(i-16)));
+let seed, bag=[];
+function selectFace(index) {
+  seed=choicesForFace[index];
+  bag=bag.filter(i=>i!==index);
   shuffle.replaceChildren(face(seed));
+  shuffle.title=faceNames[index]+' · 点击头像可更换';
+  Array.from(gallery.children).forEach((button,i)=>button.setAttribute('aria-pressed',String(i===index)));
+}
+function newFace(){
+  if(!bag.length)bag=choicesForFace.map((_,i)=>i).filter(i=>choicesForFace[i]!==seed);
+  selectFace(bag[randomInt()%bag.length]);
+}
+function openGallery(open){
+  if(open&&!gallery.children.length){
+    choicesForFace.forEach((value,index)=>{
+      const option=make('button');
+      option.type='button';
+      option.title=faceNames[index];
+      option.setAttribute('aria-label','使用'+faceNames[index]+'头像');
+      option.setAttribute('aria-pressed',String(seed===value));
+      option.append(face(value));
+      option.onclick=()=>{selectFace(index);openGallery(false);browse.focus({preventScroll:true})};
+      gallery.append(option);
+    });
+  }
+  gallery.hidden=!open;
+  browse.textContent=open?'收起':'选头像';
+  browse.setAttribute('aria-expanded',String(open));
 }
 newFace();
 shuffle.onclick=newFace;
+browse.onclick=()=>openGallery(gallery.hidden);
+gallery.addEventListener('keydown',ev=>{
+  if(ev.key==='Escape'){openGallery(false);browse.focus({preventScroll:true})}
+});
+draft.addEventListener('focus',()=>openGallery(false));
 
 // Keep unfinished text in this tab only. Never replay a write after a timeout.
 const draftKey='sj:draft:'+area.dataset.topic;
@@ -330,7 +381,8 @@ form.addEventListener('submit',async e=>{
   const data=Object.fromEntries(new FormData(form));
   if(!data.message.trim()){result.textContent='先写点内容吧。';draft.focus();return}
   saveDraft();
-  send.disabled=shuffle.disabled=true;
+  openGallery(false);
+  send.disabled=shuffle.disabled=browse.disabled=true;
   result.textContent='正在发表…';
   try{
     const {item}=await api(endpoint,{...data,avatar:seed});
@@ -341,7 +393,7 @@ form.addEventListener('submit',async e=>{
   }catch(err){
     result.textContent=err.messageForReader||'未收到发表确认，文字已保留。请先重新加载留言，确认后再试。';
     if(!err.messageForReader){more.hidden=false;more.textContent='重新加载';before=0;retryRead=true}
-  }finally{send.disabled=shuffle.disabled=false}
+  }finally{send.disabled=shuffle.disabled=browse.disabled=false}
 });
 form.hidden=false;
 if('IntersectionObserver' in window){
