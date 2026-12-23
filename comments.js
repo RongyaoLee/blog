@@ -2,7 +2,8 @@
 'use strict';
 const area=document.querySelector('.comments[data-api]');
 if(!area)return;
-const endpoint=new URL('/comments',area.dataset.api);
+const sameOrigin=area.dataset.api==='/api/comments';
+const endpoint=sameOrigin ? new URL('/api/comments',location.origin) : new URL('/comments',area.dataset.api);
 endpoint.searchParams.set('topic',area.dataset.topic);
 
 // A small reserved range keeps existing animal seeds stable across releases.
@@ -322,9 +323,9 @@ document.addEventListener('focusin',dismiss);
 
 async function api(url,body) {
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),10000);
+  const timeout=setTimeout(()=>controller.abort(),body?22000:14000);
   try {
-    const opt={credentials:'omit',referrerPolicy:'same-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
+    const opt={credentials:'omit',mode:sameOrigin?'same-origin':'cors',referrerPolicy:'strict-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
     if(body)Object.assign(opt,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const response=await fetch(url,opt);
     const data=await response.json();

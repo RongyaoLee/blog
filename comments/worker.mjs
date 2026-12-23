@@ -59,20 +59,44 @@ async function initialize(db) {
 const columns='id,nickname,message,avatar,browser,region,created';
 const clean=value=>typeof value==='string'?value.normalize('NFC').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
 
+const maxBytes=8192;
+async function readBody(stream) {
+  if(!stream)return '';
+  const reader=stream.getReader();
+  const bytes=new Uint8Array(maxBytes);
+  let size=0;
+  while(true) {
+    const {value,done}=await reader.read();
+    if(done)return new TextDecoder().decode(bytes.subarray(0,size));
+    if(size+value.byteLength>maxBytes) {
+      reader.cancel().catch(()=>{});
+      return null;
+    }
+    bytes.set(value,size);
+    size+=value.byteLength;
+  }
+}
+
 export default {
   async fetch(req,env) {
     const url=new URL(req.url);
-    if(url.pathname!=='/comments')return new Response('Not found',{status:404});
     const origin=req.headers.get('Origin');
     const allowed=(env.SITE_ORIGIN||'').split(',').map(s=>s.trim());
-    if(!origin || origin==='null' || !allowed.includes(origin))return new Response(null,{status:403});
+    const onSite=allowed.includes(url.origin);
+    if(url.pathname!==(onSite?'/api/comments':'/comments'))return new Response('Not found',{status:404});
+    // Browsers may omit Origin for same-origin GET. Never infer it for writes.
+    const siteRead=onSite && req.method==='GET' && origin===null &&
+      ['same-origin','none',null].includes(req.headers.get('Sec-Fetch-Site'));
+    if(!siteRead && (!origin || origin==='null' || !allowed.includes(origin) || (onSite && origin!==url.origin)))
+      return Response.json({error:'请求来源无效。'},{status:403,headers:{'Cache-Control':'no-store'}});
     const headers={
-      'Access-Control-Allow-Origin':origin,'Vary':'Origin',
+      'Vary':'Origin, Sec-Fetch-Site',
       'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
       'Access-Control-Allow-Headers':'Content-Type',
       'Access-Control-Max-Age':'600','Cache-Control':'no-store',
       'X-Content-Type-Options':'nosniff'
     };
+    if(origin)headers['Access-Control-Allow-Origin']=origin;
     const send=(body,status=200)=>Response.json(body,{headers,status});
     const error=(message,status=400)=>send({error:message},status);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
@@ -90,12 +114,16 @@ export default {
         return send({items:results.slice(0,20),more:results.length>20});
       }
       if(req.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return error('请求格式无效。',415);
-      const length=Number(req.headers.get('Content-Length'));
-      if(!length||length>8192)return error('请缩短留言后重试。',413);
+      const length=req.headers.get('Content-Length');
+      if(length!==null && !/^\d+$/.test(length))return error('请求长度无效。');
+      if(Number(length)>maxBytes)return error('请求正文不能超过 8192 字节。',413);
       // The platform holds a temporary rate-limit counter. No IP column or IP lookup API.
       const key=req.headers.get('CF-Connecting-IP')||'unknown';
       if(!(await env.POST_LIMIT.limit({key})).success)return error('留言太快了，请稍后再试。',429);
-      const data=await req.json().catch(()=>null);
+      const body=await readBody(req.body);
+      if(body===null)return error('请求正文不能超过 8192 字节。',413);
+      let data;
+      try{data=JSON.parse(body)}catch{return error('请求正文必须是有效的 JSON。')}
       if(!data||data.website)return error('请检查留言内容。');
       const nickname=clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
       const message=clean(data.message);

@@ -32,6 +32,7 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           node comments/test.mjs
+          node comments/ui.test.cjs
           python3 -m venv "$RUNNER_TEMP/blog"
           "$RUNNER_TEMP/blog/bin/pip" install markdown-it-py==4.0.0 'fonttools>=4.60.2,<5' 'brotli>=1.2,<2' tinycss2==1.4.0
           "$RUNNER_TEMP/blog/bin/python" build.py _original public "$SITE_URL"
@@ -39,22 +40,77 @@ jobs:
           test -s public/index.html
           test -s public/old/dist/app.css
           test -s public/old/index.html
-      - name: Check comment API, CORS and D1 without publishing a test message
+      - name: Check comment API and D1 without publishing a test message
         if: hashFiles('comments-api.txt') != ''
-        continue-on-error: true
+        shell: python
         run: |
-          api=$(head -1 comments-api.txt)
-          case "$api" in
-            https://shuijing-comments.shuijing-win.workers.dev|https://comments.shuijing.win) ;;
-            *) echo "Unrecognized comment origin"; exit 1 ;;
-          esac
-          url="$api/comments?topic=notes/reopening"
-          curl --max-time 12 --retry 2 --retry-all-errors -fsS -H "Origin: https://shuijing.win" -D "$RUNNER_TEMP/headers" "$url" -o "$RUNNER_TEMP/thread"
-          grep -qi '^access-control-allow-origin: https://shuijing.win' "$RUNNER_TEMP/headers"
-          jq -e '(.items|type)=="array" and (.more|type)=="boolean"' "$RUNNER_TEMP/thread" >/dev/null
-          status=$(curl --max-time 12 -sS -o /dev/null -w '%{http_code}' -H 'Origin: https://shuijing.win' -H 'Content-Type: application/json' --data '{"message":""}' "$url")
-          test "$status" = 400
-          echo "Live D1 read and comment validation passed"
+          import http.client
+          import json
+          import time
+          from pathlib import Path
+
+          site = "https://shuijing.win"
+          api = Path("comments-api.txt").read_text(encoding="utf-8").strip()
+          same_origin = api == "/api/comments"
+          if same_origin:
+              host, path = "shuijing.win", api
+          elif api in ("https://shuijing-comments.shuijing-win.workers.dev", "https://comments.shuijing.win"):
+              host, path = api.removeprefix("https://"), "/comments"
+          else:
+              raise SystemExit("Unrecognized comment endpoint")
+
+          def check(method, topic, origin, expected):
+              headers = {"Accept": "application/json"}
+              if origin:
+                  headers["Origin"] = origin
+              body = None
+              if method == "POST":
+                  headers["Content-Type"] = "application/json"
+                  body = b'{"message":""}'
+              conn = http.client.HTTPSConnection(host, timeout=12)
+              try:
+                  conn.request(method, path + "?topic=" + topic, body, headers)
+                  response = conn.getresponse()
+                  media = response.headers.get_content_type()
+                  print(f"{method} {topic} expected {expected}, received {response.status} ({media})")
+                  if response.status != expected:
+                      raise ValueError("unexpected HTTP status")
+                  if method == "GET":
+                      if media != "application/json":
+                          raise ValueError("expected JSON")
+                      if same_origin:
+                          directives = response.getheader("Cache-Control", "").lower().split(",")
+                          if "no-store" not in map(str.strip, directives):
+                              raise ValueError("missing no-store")
+                      elif response.getheader("Access-Control-Allow-Origin") != site:
+                          raise ValueError("missing CORS permission")
+                      payload = json.loads(response.read())
+                      if not (isinstance(payload, dict) and isinstance(payload.get("items"), list)
+                              and isinstance(payload.get("more"), bool)):
+                          raise ValueError("unexpected thread format")
+              finally:
+                  conn.close()
+
+          topics = ["notes/reopening", "notes/guestbook"] if same_origin else ["notes/reopening"]
+          for attempt in range(3):
+              try:
+                  for topic in topics:
+                      check("GET", topic, None if same_origin else site, 200)
+                  check("POST", topics[0], site, 400)
+                  if same_origin:
+                      check("POST", topics[0], "https://other.example", 403)
+                  print("Live D1 read and comment validation passed")
+                  break
+              except (OSError, http.client.HTTPException, ValueError) as exc:
+                  # Avoid logging response bodies, including on malformed JSON.
+                  reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+                  print(f"Attempt {attempt + 1} failed ({reason})")
+                  if attempt < 2:
+                      time.sleep(5 * (attempt + 1))
+                  elif same_origin:
+                      raise SystemExit("Same-origin comment checks failed")
+                  else:
+                      print("::warning::Legacy cross-origin comment checks failed")
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public

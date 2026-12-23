@@ -83,3 +83,63 @@ test('Emoji, combined characters and text symbols survive a round trip', async (
   const {items}=await (await request(null,'notes/symbols')).json();
   assert.equal(items[0].message,message);
 });
+
+const endpoint=origin+'/api/comments?topic=notes/site';
+function siteRequest({url=endpoint,headers={},body,method=body?'POST':'GET'}={}) {
+  return worker.fetch(new Request(url,{method,headers,body,duplex:'half'}),env);
+}
+const jsonHeaders={origin,'Content-Type':'application/json; charset=utf-8'};
+test('Same-origin GET without Origin is read-only, with exact path and host',async()=>{
+  const r=await siteRequest();
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'),null);
+  assert.deepEqual(await r.json(),{items:[],more:false});
+  for(const suffix of ['/','-extra','/other'])
+    assert.equal((await siteRequest({url:origin+'/api/comments'+suffix})).status,404);
+  assert.equal((await siteRequest({url:origin+'/comments',headers:{origin}})).status,404);
+  assert.equal((await siteRequest({url:'https://comments.example/api/comments',headers:{origin}})).status,404);
+  assert.equal((await siteRequest({headers:{'Sec-Fetch-Site':'cross-site'}})).status,403);
+  assert.equal((await siteRequest({method:'OPTIONS'})).status,403);
+  assert.equal((await siteRequest({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(post)})).status,403);
+});
+test('Both routes reject foreign and opaque origins, legacy always requires Origin',async()=>{
+  for(const url of [endpoint,'https://comments.example/comments?topic=notes/site']){
+    for(const value of ['null','https://other.example','',...(url===endpoint?[]:[undefined])]){
+      const headers={'Content-Type':'application/json'};
+      if(value!==undefined)headers.origin=value;
+      for(const body of [undefined,JSON.stringify(post)])
+        assert.equal((await siteRequest({url,headers,body})).status,403);
+    }
+  }
+});
+test('Same-origin JSON writes without Content-Length preserve emoji and avatar across routes',async()=>{
+  const data={message:'👩🏻‍💻 ✨ (｡•ᴗ•｡) ♡',avatar:2147483647};
+  const body=JSON.stringify(data);
+  assert.equal((await siteRequest({body,headers:{origin}})).status,415);
+  assert.equal((await siteRequest({body:'{',headers:jsonHeaders})).status,400);
+  assert.equal((await siteRequest({body:JSON.stringify({...data,website:'bot'}),headers:jsonHeaders})).status,400);
+  const saved=await siteRequest({body,headers:jsonHeaders});
+  assert.equal(saved.status,201);
+  const {item}=await saved.json();
+  assert.equal(item.message,data.message);
+  assert.equal(item.avatar,data.avatar);
+  for(const response of [await siteRequest(),await siteRequest({headers:{origin}}),await request(null,'notes/site')])
+    assert.deepEqual((await response.json()).items,[item]);
+  assert.equal((await siteRequest({body,headers:jsonHeaders})).status,409);
+});
+test('Streaming body limit counts bytes across chunks even with an understated length',async()=>{
+  const json=JSON.stringify({message:'冬日❄️'});
+  const bytes=Buffer.from(json+' '.repeat(8192-Buffer.byteLength(json)));
+  for(const headers of [jsonHeaders,{...jsonHeaders,'Content-Length':'1'}]){
+    const body=new ReadableStream({start(controller){
+      controller.enqueue(bytes);
+      controller.enqueue(new Uint8Array([32]));
+      controller.close();
+    }});
+    const r=await siteRequest({body,headers});
+    assert.equal(r.status,413);
+    assert.match((await r.json()).error,/8192/);
+  }
+  assert.equal((await siteRequest({headers:{...jsonHeaders,'Content-Length':'8193'},body:json})).status,413);
+  assert.equal((await siteRequest({headers:jsonHeaders,body:bytes})).status,201);
+});
