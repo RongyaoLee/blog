@@ -75,3 +75,11 @@ test('Paging, moderation and browser detection',async()=>{
   db.prepare('UPDATE comments SET hidden=1 WHERE id=?').run(items[0].id);
   assert.equal((await(await request(null,'notes/snow')).json()).more,false);
 });
+
+test('Emoji, combined characters and text symbols survive a round trip', async () => {
+  const message='👩🏻‍💻 ✨ 🏳️‍🌈 ☕ (｡•ᴗ•｡) ♡';
+  const saved=await request({message},'notes/symbols');
+  assert.equal(saved.status,201);
+  const {items}=await (await request(null,'notes/symbols')).json();
+  assert.equal(items[0].message,message);
+});
