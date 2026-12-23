@@ -44,26 +44,6 @@
     }));
     hits.scrollTop=0;
   }
-  const quick=$('#quick'), matches=$('.matches');
-  quick.oninput=()=>{
-    const term=clean(quick.value);
-    matches.hidden=!term;
-    if(!term){matches.replaceChildren();return;}
-    const found=entries.filter(p=>clean(p.title+p.cat+p.date+p.text).includes(term));
-    matches.replaceChildren(...found.map(p=>{
-      const a=document.createElement('a');a.href=document.body.dataset.root+p.url;
-      a.textContent=p.title;return a;
-    }));
-    if(!found.length) matches.textContent='没有找到相关文章';
-  };
-  quick.onfocus=quick.oninput;
-  quick.onkeydown=e=>{
-    if(e.isComposing||matches.hidden)return;
-    if(e.key==='Escape')matches.hidden=true;
-    if(e.key==='Enter')matches.querySelector('a')?.click();
-    if(e.key==='ArrowDown'){e.preventDefault();matches.querySelector('a')?.focus()}
-  };
-  $('.quick').addEventListener('focusout',e=>{if(!e.currentTarget.contains(e.relatedTarget))matches.hidden=true});
   const open=()=>{
     input.value='';
     results();

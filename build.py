@@ -47,7 +47,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','journal.js','mark.svg','comments.js']:
+for file in ['style.css','journal.js','mark.svg','comments.js','orbits.js']:
     shutil.copyfile(src/file, out/file)
 avatar='avatar.png' if (src/'avatar.png').is_file() else 'mark.svg'
 if avatar=='avatar.png': shutil.copyfile(src/avatar, out/avatar)
@@ -91,6 +91,7 @@ def versioned(filename):
     return target
 
 sheet, journal, index_script, thread_script, avatar = map(versioned, ['style.css','journal.js','search.js','comments.js',avatar])
+orbits = versioned('orbits.js')
 pages = []
 nav_links=[('首页','','home'),('文章归档','archive/','archive'),('关于我','about/','person'),('旧博客','old/','book')]
 by_year={}
@@ -98,17 +99,11 @@ for p in posts:
     by_year.setdefault(p['date'][:4],[]).append(p)
 for title,path,date in oldposts[:3]:
     by_year.setdefault(date[:4],[]).append(dict(title=title,url='old/'+path,date=date,cat='旧博客'))
-def sidebar(root,path):
-    years=''.join(f'<a href="{root}archive/#y{year}">{year}<span>{len(items)}</span></a>' for year,items in sorted(by_year.items(),reverse=True))
-    picks=''.join(f'<a href="{root}old/{oldposts[i][1]}">{oldposts[i][0]}{icon("out")}</a>' for i in [0,3,5])
+def filters():
     kinds=list(dict.fromkeys(p['cat'] for p in posts[:6]))
-    filters=''.join(f'<button type="button" data-filter="{esc(k)}" aria-pressed="{str(not k).lower()}">{esc(k or "全部")}</button>' for k in ['']+kinds)
-    cats=f'<section class="categories" hidden><h2>{icon("tag")}分类</h2><div class="filters">{filters}</div></section>' if path=='' else ''
-    return f'''<aside class="side" aria-label="浏览手记">
-    <div class="quick"><label>{icon("search")}<input id="quick" type="search" aria-label="搜索文章" placeholder="搜索文章…" autocomplete="off"><kbd>/</kbd></label>
-    <div class="matches" aria-live="polite" hidden></div></div>
-    <section><h2>{icon("archive")}年度归档</h2><div class="box years">{years}</div></section>
-    {cats}<section><h2>{icon("book")}旧博客精选</h2><div class="box picks">{picks}</div></section></aside>'''
+    options=''.join(f'<button type="button" data-filter="{esc(k)}" aria-pressed="{str(not k).lower()}">{esc(k or "全部")}</button>' for k in ['']+kinds)
+    return f'<div hidden><div class="filters" role="group" aria-label="筛选近作">{options}</div></div>'
+
 def comments(path,root):
     topic = path.removeprefix('old/').strip('/')
     return f'''<section class="comments" data-topic="{esc(topic)}" aria-label="评论区"><h2>评论</h2><div class="thread"><noscript>请启用 JavaScript 查看评论。</noscript></div></section>
@@ -141,16 +136,17 @@ def page(path, heading, body, desc=description,tab=None):
 <a href="#main" class="skip">跳到正文</a>
 <div class="layout">
 <header class="profile">
-<a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="92" height="92" alt="Shuijing" src="{root}{avatar}"><i></i></span>
+<a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="128" height="128" alt="Shuijing" src="{root}{avatar}"></span>
 <span>Shuijing<small>水镜手记</small></span></a>
 <p>你好，我是水镜。写写随笔，整理资料，偶尔做点网页小玩意。</p>
 <nav aria-label="主导航">{nav}<a href="{root}index.xml">{icon("rss")}RSS 订阅</a></nav>
-<div class="tools"><button type="button" id="find" aria-label="搜索文章" title="搜索文章 ( / )">{icon('search')}</button>
+<div class="tools"><button type="button" id="find" aria-label="搜索文章" title="搜索文章 ( / )">{icon('search')}<span>搜索文章</span></button>
 <button type="button" id="mode" aria-label="切换明暗主题">{icon('moon')}{icon('sun')}<span>切换主题</span></button></div>
 </header>
 <div class="center"><main id="main">{body}</main>
 <footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <a href="{root}index.xml">RSS</a></footer></div>
-{sidebar(root,path)}</div>
+</div>
+<script defer src="{root}{orbits}"></script>
 <dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章和旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">{icon('close')}</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
 </body></html>'''
     put(path if path.endswith('.html') else path+'index.html',content)
@@ -167,22 +163,37 @@ def artwork(interactive,p):
             y=10+(i*19%25)*.98
             end=56+(i*11%15)
             shapes.append(f'<path d="M100 {y:.1f}V{end}" opacity="{.5+(i*3%11)*.05:.2f}" transform="rotate({a:.1f} 100 77)"/>')
-        return '<svg aria-hidden="true" class="cover burst" viewBox="-150 0 500 154" preserveAspectRatio="xMidYMid meet" stroke="currentColor" stroke-width="1.25"><g>'+''.join(shapes)+'</g></svg>'
+        return '<svg aria-hidden="true" class="cover burst" viewBox="0 0 200 154" preserveAspectRatio="xMidYMid meet" stroke="currentColor" stroke-width="1.25"><g>'+''.join(shapes)+'</g></svg>'
     shapes=''.join(f'<rect x="62" y="24" width="76" height="106" rx="3" transform="rotate({-36+i*4} 100 77)"/>' for i in range(16))
-    return '<svg aria-hidden="true" class="cover leaves" viewBox="-150 0 500 154" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="1.1"><g>'+shapes+'</g></svg>'
+    return '<svg aria-hidden="true" class="cover leaves" viewBox="0 0 200 154" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="1.1"><g>'+shapes+'</g></svg>'
+
+def sculpture(p,small=False):
+    key = p['url']
+    seed = zlib.crc32(key.encode('utf-8'))
+    kinds = {'notes/reopening/':0,'fireworks.html':1}
+    kinds.update({'old/'+path:i+2 for i,(_,path,_) in enumerate(oldposts[:3])})
+    kind = kinds.get(key, seed % 5)
+    size = ' data-small' if small else ''
+    fallback = icon('book') if small else artwork(kind==1,p)
+    return f'<span class="surface form-{kind}" aria-hidden="true">{fallback}<canvas data-orbit="{kind}" data-seed="{seed}"{size}></canvas></span>'
 
 def feature(p):
     kind=esc(p['cat'])
     interactive=p['url']=='fireworks.html'
     subtitle='互动网页' if interactive else f"{1+len(p['text'])//400} 分钟阅读"
     return f'''<a class="feature" data-kind="{kind}" href="./{p['url']}">
-    {artwork(interactive,p)}
+    {sculpture(p)}
     <div class="copy"><span class="tag">{kind}</span>
     <h2>{esc(p['title'])}</h2><p>{esc(p['summary'])}</p>
     <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{icon('clock')}{subtitle}</div></div></a>'''
-home=f'''<section class="notebook"><h1 class="sr">{name}</h1>
+def classic(heading,path,date):
+    preview=sculpture({'url':'old/'+path}, True)
+    return f'<a class="classic" href="./old/{path}">{preview}<span>{esc(heading)}</span><time datetime="{date}">{date.replace("-", ".")}</time>{icon("out")}</a>'
+
+home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{filters()}</div>
 <div class="pieces">{''.join(feature(p) for p in posts[:6])}</div>
-</section>'''
+</section><section class="classics"><div class="headline"><h2>旧博客精选</h2><a href="./old/">进入旧博客 {icon("out")}</a></div>
+<div class="classic-list">{''.join(classic(*item) for item in oldposts[:3])}</div></section>'''
 page('', '', home)
 for p in posts:
     if 'content' not in p: continue
