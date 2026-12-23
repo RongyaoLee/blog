@@ -51,7 +51,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp']:
+for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 put('.nojekyll','')
@@ -96,6 +96,7 @@ def versioned(filename):
 index_script, thread_script, avatar, touch = map(versioned, ['search.js','comments.js','avatar.webp','touch.png'])
 portraits = versioned('portraits.webp')
 extras = versioned('extras.webp')
+owner_avatar = versioned('owner.webp')
 # Inline the small stylesheet so a slow round trip never blocks first paint.
 critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('" + prefix + "old/")
 # Bundle the light UI with the document. Search data still loads on demand.
@@ -128,8 +129,10 @@ if api and not same_origin and not re.fullmatch(r'https://[a-z0-9.-]+|http://127
 def comments(path,root):
     if not api: return ''
     topic = path.strip('/')
-    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" data-secondary="{secondary}" data-portraits="{root}{portraits}" data-extras="{root}{extras}" aria-label="评论区">
-<h2>{"留言板" if topic == "notes/guestbook" else "评论"}</h2>
+    return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" data-secondary="{secondary}" data-portraits="{root}{portraits}" data-owner-avatar="{root}{owner_avatar}" data-extras="{root}{extras}" aria-label="评论区">
+<div class="sj-titlebar"><h2 class="sj-title">{"留言板" if topic == "notes/guestbook" else "评论"}</h2>
+<button hidden type="button" class="sj-login">站主登录</button></div>
+<div hidden role="status" class="sj-owner-panel"></div>
 <noscript>请启用 JavaScript 查看评论。</noscript>
 <form hidden>
 <div class="sj-box">
@@ -152,6 +155,7 @@ def comments(path,root):
 </div>
 <div class="sj-result" role="status"></div>
 </form>
+<div hidden role="status" class="sj-undo"></div>
 <div class="thread"></div>
 <div role="status" class="sj-notice"></div>
 <button class="sj-more" type="button" hidden>查看更多</button>

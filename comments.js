@@ -377,16 +377,232 @@ function dismiss(e){if(!panel.hidden&&!picker.contains(e.target))closePicker()}
 document.addEventListener('pointerdown',dismiss);
 document.addEventListener('focusin',dismiss);
 
-async function api(url,body,timeoutMs=14000) {
+// Anonymous reading stays independent of the owner session.
+const login=area.querySelector('.sj-login'), authPanel=area.querySelector('.sj-owner-panel');
+const undo=area.querySelector('.sj-undo'), identity=form.querySelector('.sj-identity');
+const tip=form.querySelector('#sj-avatar-tip'), nick=form.elements.nickname;
+const ownerKey='sj:owner:v1', records=new Map(), removed=new Set();
+const canLogin=login && area.dataset.ownerAvatar && location.origin==='https://shuijing.win';
+const trusted=url=>(url.origin==='https://shuijing.win'&&url.pathname==='/api/comments') ||
+  (url.origin==='https://shuijing-comments-edge.pages.dev'&&url.pathname==='/comments');
+const badge=()=>make('span','sj-badge','站主');
+const myBadge=badge();
+let token='', guestName='', epoch=0, timer, undoTimer, changing=false;
+function ownerFace(){
+  const img=make('img','sj-face sj-owner-face');
+  img.alt='';img.src=area.dataset.ownerAvatar;
+  return img;
+}
+function setSession(value){
+  if(!canLogin)return;
+  if(value&&!token)guestName=nick.value;
+  if(token&&!value)nick.value=guestName;
+  token=value;
+  const active=Boolean(value);
+  login.textContent=active?'退出站主':'站主登录';
+  login.disabled=false;
+  nick.readOnly=active;
+  identity.classList.toggle('is-owner',active);
+  myBadge.hidden=!active;
+  tip.textContent=active?'以站主身份发表':'点击头像随机更换';
+  shuffle.disabled=browse.hidden=active;
+  shuffle.setAttribute('aria-label',active?'站主专属头像':'随机换个头像');
+  if(active){
+    nick.value='shuijing';
+    openGallery(false);
+    shuffle.replaceChildren(ownerFace());
+    shuffle.title='站主专属头像';
+  }else{
+    selectFace(faceIndex(seed));
+    undo.hidden=true;
+    clearTimeout(undoTimer);
+  }
+  for(const record of records.values())actionsFor(record);
+}
+function revokeLocal(current){
+  try{if(localStorage.getItem(ownerKey)===current)localStorage.removeItem(ownerKey)}catch{}
+  if(current===token)setSession('');
+}
+function ownerRequest(action,body={},session=''){
+  const url=new URL(preferred);
+  if(!trusted(url))throw new Error();
+  url.searchParams.set('owner',action);
+  return api(url,body,14000,session);
+}
+function stopLogin(){
+  ++epoch;
+  clearTimeout(timer);
+  authPanel.hidden=true;
+  authPanel.replaceChildren();
+  login.disabled=false;
+}
+async function signIn(){
+  const run=++epoch;
+  login.disabled=true;
+  const cancel=control('取消');
+  cancel.onclick=stopLogin;
+  authPanel.hidden=false;
+  authPanel.replaceChildren(make('p','','正在获取 GitHub 设备码…'),cancel);
+  result.textContent='';
+  const fail=e=>{
+    if(epoch!==run)return;
+    stopLogin();
+    result.textContent=e.messageForReader||'站主验证暂时不可用，请稍后重试。';
+  };
+  try{
+    if(secondary && reading)await reading.catch(()=>{});
+    if(epoch!==run)return;
+    const data=await ownerRequest('start');
+    if(epoch!==run)return;
+    if(!data.userCode||!data.challenge||!(data.interval>0&&data.expiresIn>0))throw new Error();
+    const link=make('a','','在 GitHub 验证 ↗');
+    link.href='https://github.com/login/device';
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    authPanel.replaceChildren(make('p','','仅供站主使用。在 GitHub 输入下方设备码，授权后回到本页。请勿分享设备码。'),
+      make('code','',data.userCode),link,cancel);
+    const until=Date.now()+1000*data.expiresIn;
+    let delay=data.interval;
+    const schedule=()=>{timer=setTimeout(poll,Math.max(5,delay)*1000+500)};
+    async function poll(){
+      if(run!==epoch)return;
+      if(Date.now()>=until)return fail({messageForReader:'设备码已过期，请重新登录。'});
+      try{
+        const answer=await ownerRequest('poll',{challenge:data.challenge});
+        if(epoch!==run){
+          if(answer.token)ownerRequest('logout',{},answer.token).catch(()=>{});
+          return;
+        }
+        if(answer.pending){delay=answer.interval||delay;schedule();return}
+        if(!/^[a-f0-9]{64}$/.test(answer.token||''))throw new Error();
+        stopLogin();
+        setSession(answer.token);
+        try{localStorage.setItem(ownerKey,answer.token)}catch{}
+        result.textContent='已验证站主身份。';
+      }catch(e){fail(e)}
+    }
+    schedule();
+  }catch(e){fail(e)}
+}
+async function restoreSession(saved){
+  if(!/^[a-f0-9]{64}$/.test(saved||''))return;
+  const run=++epoch;
+  login.disabled=true;
+  login.textContent='验证站主…';
+  send.disabled=true;
+  try{
+    if(secondary && reading)await reading.catch(()=>{});
+    const answer=await ownerRequest('status',{},saved);
+    if(epoch===run&&answer.owner===true)setSession(saved);
+  }catch(e){
+    if(epoch!==run)return;
+    if(e.status===401)revokeLocal(saved);
+    result.textContent='未能验证站主身份，当前为访客。请重新登录后再以站主身份发言。';
+  }finally{
+    if(epoch===run){
+      send.disabled=login.disabled=false;
+      if(!token)login.textContent='站主登录';
+    }
+  }
+}
+if(canLogin){
+  myBadge.hidden=true;
+  nick.after(myBadge);
+  login.hidden=false;
+  login.onclick=async()=>{
+    if(send.disabled||changing)return;
+    if(!token)return signIn();
+    const current=token;
+    stopLogin();
+    revokeLocal(current);
+    login.disabled=true;
+    try{
+      await ownerRequest('logout',{},current);
+      result.textContent='已退出站主身份。';
+    }catch(e){
+      result.textContent=e.status===401?'已退出站主身份。':'已在本机退出，服务器未确认注销。';
+    }finally{login.disabled=false}
+  };
+  window.addEventListener('storage',e=>{
+    if(token && (e.key===ownerKey||e.key===null) && e.newValue!==token)setSession('');
+  });
+}
+function actionsFor(record,confirming=false){
+  const {actions,reply,item}=record;
+  actions.replaceChildren(reply);
+  if(!token)return;
+  const remove=control(confirming?'确认删除':'删除','sj-delete');
+  remove.onclick=()=>{if(!changing && !send.disabled && token){
+    if(confirming)moderate(record,'delete',remove);
+    else actionsFor(record,true);
+  }};
+  actions.append(remove);
+  if(confirming){
+    const cancel=control('取消','sj-cancel');
+    cancel.onclick=()=>{if(!changing)actionsFor(record)};
+    actions.append(cancel);
+  }
+}
+function quoteFor({quote,item}){
+  if(!quote)return;
+  const ref=item.reply;
+  if(!ref.nickname||removed.has(ref.id)){
+    quote.replaceChildren(make('span','','原评论已不可见'));
+    return;
+  }
+  quote.replaceChildren(make('strong','','回复 @'+ref.nickname),make('span','',excerpt(ref.message)));
+  if(ref.isOwner===true)quote.prepend(badge());
+}
+async function moderate(record,action,button){
+  if(!token||changing||send.disabled)return;
+  const id=record.item.id, current=token;
+  const url=new URL(preferred);
+  if(!trusted(url))return;
+  url.searchParams.set('moderate',action);
+  const deleting=action==='delete';
+  changing=button.disabled=send.disabled=login.disabled=true;
+  button.textContent=deleting?'正在删除…':'正在恢复…';
+  try{
+    const answer=await api(url,{id},14000,current);
+    if(!answer.ok)throw new Error();
+    if(deleting)removed.add(id);else removed.delete(id);
+    record.row.hidden=deleting;
+    if(deleting && responding?.id===id){replyMode(null);saveDraft()}
+    for(const other of records.values())if(other.item.reply?.id===id)quoteFor(other);
+    if(!more.disabled)state.textContent=known.size>removed.size||!more.hidden?'':'还没有留言。';
+    clearTimeout(undoTimer);
+    undo.hidden=!deleting||!token;
+    if(deleting){
+      const restore=control('撤销删除');
+      restore.onclick=()=>moderate(record,'restore',restore);
+      undo.replaceChildren(make('span','','评论已删除，15 秒内可撤销。'),restore);
+      undoTimer=setTimeout(()=>{undo.hidden=true},15000);
+    }
+    result.textContent=deleting?'':'评论已恢复。';
+  }catch(e){
+    if(e.status===401)revokeLocal(current);
+    result.textContent=e.messageForReader||'未收到操作确认，请刷新页面核对。';
+    if(!deleting){button.disabled=false;button.textContent='撤销删除'}
+  }finally{
+    changing=send.disabled=login.disabled=false;
+    actionsFor(record);
+  }
+}
+
+async function api(url,body,timeoutMs=14000,session="") {
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),body?22000:timeoutMs);
   try {
     const local=sameOrigin && url.origin===endpoint.origin;
     const opt={credentials:'omit',mode:local?'same-origin':'cors',referrerPolicy:'strict-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
     if(body)Object.assign(opt,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(session){
+      if(!body||!trusted(url))throw new Error();
+      opt.headers.Authorization='Bearer '+session;
+    }
     const response=await fetch(url,opt);
     const data=await response.json();
-    if(!response.ok)throw Object.assign(new Error(),{messageForReader:data.error});
+    if(!response.ok)throw Object.assign(new Error(),{messageForReader:data.error,status:response.status});
     return data;
   }finally{clearTimeout(timeout)}
 }
@@ -402,24 +618,26 @@ function render(item,prepend=false){
   row.id='comment-'+item.id;
   const title=make('div','sj-author'),date=make('time','',when.format(item.created));
   date.dateTime=new Date(item.created).toISOString();
-  title.append(make('strong','',item.nickname),date);
+  title.append(make('strong','',item.nickname));
+  if(item.isOwner===true)title.append(badge());
+  title.append(date);
   const tags=[item.browser,item.region?'IP 属地 '+item.region:''].filter(Boolean);
   body.append(title);
-  if(item.reply){
-    const quote=make('blockquote','sj-quote');
-    if(item.reply.nickname){
-      quote.append(make('strong','','回复 @'+item.reply.nickname),make('span','',excerpt(item.reply.message)));
-    }else quote.textContent='原评论已不可见';
-    body.append(quote);
-  }
+  const quote=item.reply?make('blockquote','sj-quote'):null;
+  if(quote)body.append(quote);
   body.append(make('p','sj-text',item.message));
   const line=make('div','sj-meta'),reply=make('button','sj-reply','回复');
   reply.type='button';
   reply.setAttribute('aria-label','回复 '+item.nickname);
   reply.onclick=()=>address(item);
   if(tags.length)line.append(make('small','',tags.join(' · ')));
-  line.append(reply);body.append(line);
-  row.append(face(item.avatar),body);
+  const actions=make('div','sj-actions');
+  const record={actions,reply,quote,row,item};
+  records.set(item.id,record);
+  quoteFor(record);
+  actionsFor(record);
+  line.append(actions);body.append(line);
+  row.append(item.isOwner===true?ownerFace():face(item.avatar),body);
   if(prepend)list.prepend(row);else list.append(row);
 }
 
@@ -467,6 +685,7 @@ form.addEventListener('submit',async e=>{
   e.preventDefault();
   closePicker();
   if(send.disabled)return;
+  const session=token;
   const data=Object.fromEntries(new FormData(form));
   if(!data.message.trim()){result.textContent='先写点内容吧。';draft.focus();return}
   saveDraft();
@@ -477,15 +696,17 @@ form.addEventListener('submit',async e=>{
   result.textContent=parent?'正在回复…':'正在发表…';
   try{
     if(secondary && reading)await reading.catch(()=>{});
-    const {item}=await api(preferred,{...data,avatar:seed});
+    if(token!==session)throw Object.assign(new Error(),{messageForReader:'身份已变化，请确认后重新发表。'});
+    const {item}=await api(preferred,{...data,avatar:seed},14000,session);
     render(item,true);
-    if(draft.value===data.message){draft.value='';replyMode(null);saveDraft();newFace()}
+    if(draft.value===data.message){draft.value='';replyMode(null);saveDraft();if(!token)newFace()}
     state.textContent='';
     result.textContent=parent?'回复已发表。':'已发表。';
   }catch(err){
+    if(err.status===401&&session)revokeLocal(session);
     result.textContent=err.messageForReader||'未收到发表确认，文字已保留。请先重新加载留言，确认后再试。';
     if(!err.messageForReader){more.hidden=false;more.textContent='重新加载';before=0;retryRead=true}
-  }finally{send.disabled=shuffle.disabled=browse.disabled=cancelReply.disabled=false}
+  }finally{send.disabled=browse.disabled=cancelReply.disabled=false;shuffle.disabled=Boolean(token)}
 });
 form.hidden=false;
 if('IntersectionObserver' in window){
@@ -496,4 +717,7 @@ if('IntersectionObserver' in window){
   },{rootMargin:'230px 0px'});
   io.observe(area);
 }else load();
+if(canLogin){
+  try{restoreSession(localStorage.getItem(ownerKey))}catch{}
+}
 })();

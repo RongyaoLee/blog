@@ -12,12 +12,23 @@ const storage = {
 };
 
 class Element extends EventTarget {
+  classList = {toggle:(name,active)=>{
+    const classes = new Set((this.className||'').split(' ').filter(Boolean));
+    if(active) classes.add(name); else classes.delete(name);
+    this.className = [...classes].join(' ');
+  }};
   children = []; style = {}; dataset = {}; value = ''; textContent = '';
   disabled = false; hidden = false; draws = [];
   constructor(tag) { super(); this.tag = tag; }
-  append(...nodes) { this.children.push(...nodes); }
+  append(...nodes) {
+    for(const node of nodes) if (node instanceof Element) node.parentElement=this;
+    this.children.push(...nodes);
+  }
   prepend(...nodes) { this.children.unshift(...nodes); }
-  replaceChildren(...nodes) { this.children = nodes; }
+  replaceChildren(...nodes) { this.children = []; this.textContent=''; this.append(...nodes); }
+  remove() {
+    if (this.parentElement) this.parentElement.children=this.parentElement.children.filter(n=>n!==this);
+  }
   setAttribute(name, value) { this[name] = value; }
   after() {}
   scrollIntoView() {}
@@ -33,20 +44,30 @@ function portrait(button) {
   assert.ok(face.className.split(' ').includes('sj-face'));
   return JSON.stringify([face.src, face.style, face.draws, face.children.map(c => [c.src,c.style])]);
 }
-const primary = 'https://journal.example', secondary = 'https://backup.example';
-function page(topic, hasBackup = false) {
+const primary = 'https://shuijing.win', secondary = 'https://backup.example';
+function page(topic, hasBackup = false, local = new Map()) {
   const window = new EventTarget(), document = new EventTarget();
+  window.location = new URL(primary);
+  const localStorage = {
+    getItem:key=>local.get(key)??null, setItem:(key,value)=>local.set(key,String(value)),
+    removeItem:key=>local.delete(key)
+  };
   const area = new Element(), form = new Element(), message = new Element();
   const shuffle = new Element(), send = new Element(), more = new Element();
   const notice = new Element(), result = new Element(), list = new Element();
   const gallery = new Element(), browse = new Element(), styles = new Element();
   gallery.hidden = form.hidden = more.hidden = true;
-  area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp'};
+  const login = new Element('button'), panel = new Element(), undo = new Element();
+  const identity = new Element(), tip = new Element();
+  panel.hidden = undo.hidden = true;
+  area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp',ownerAvatar:'owner.webp'};
   if (hasBackup) area.dataset.secondary = secondary;
   document.querySelector = key => key === '.comments[data-api]' ? area : null;
   document.createElement = tag => new Element(tag);
-  area.querySelector = key => ({form,'.thread':list,'.sj-more':more,'.sj-notice':notice,'.sj-result':result})[key];
-  form.querySelector = key => ({'.sj-shuffle':shuffle,'[type="submit"]':send,'.sj-browse':browse,'#sj-avatars':gallery,'.sj-styles':styles})[key];
+  area.querySelector = key => ({form,'.thread':list,'.sj-more':more,'.sj-notice':notice,'.sj-result':result,
+    '.sj-login':login,'.sj-owner-panel':panel,'.sj-undo':undo})[key];
+  form.querySelector = key => ({'.sj-shuffle':shuffle,'[type="submit"]':send,'.sj-browse':browse,'#sj-avatars':gallery,'.sj-styles':styles,
+    '.sj-identity':identity,'#sj-avatar-tip':tip})[key];
   form.elements = {message,nickname:new Element(),website:new Element()};
   class FormData {
     constructor(f) { return Object.entries(f.elements).map(([k,v]) => [k,v.value]); }
@@ -56,7 +77,7 @@ function page(topic, hasBackup = false) {
     return new Promise((resolve,reject) => {
       options.signal.addEventListener('abort', () => reject(options.signal.reason));
       calls.push({url:new URL(url), options, method:options.method || 'GET', body:options.body && JSON.parse(options.body),
-        reply: data => resolve({ok:true,json:async () => data}), reject});
+        reply: (data,status=200) => resolve({ok:status>=200 && status<300,status,json:async () => data}), reject});
     });
   }
   // Check outside fetch so the UI cannot catch assertion failures as network errors.
@@ -67,7 +88,7 @@ function page(topic, hasBackup = false) {
         assert.ok(hasBackup);
         assert.equal(url.origin,secondary);
       }
-      assert.equal(url.searchParams.get('topic'),topic);
+      if (!url.searchParams.has('owner')) assert.equal(url.searchParams.get('topic'),topic);
       assert.equal(url.pathname,local ? '/api/comments' : '/comments');
       assert.equal(options.mode,local ? 'same-origin' : 'cors');
       assert.equal(options.redirect,'error');
@@ -76,18 +97,21 @@ function page(topic, hasBackup = false) {
   }
   let random = 100;
   const crypto = { getRandomValues(a) { a[0] = random += 42; return a; } };
-  vm.runInNewContext(source, {window,document,location:{origin:primary},URL,AbortController,Event,FormData,fetch,crypto,
-    sessionStorage:storage,localStorage:{getItem:()=>null},
+  vm.runInNewContext(source, {window,document,location:window.location,URL,AbortController,Event,FormData,fetch,crypto,
+    sessionStorage:storage,localStorage,
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
   }, {filename:'comments.js'});
   assert.equal(form.hidden,false);
-  assert.equal(calls.length,1);
-  assert.equal(calls[0].method,'GET');
-  assert.equal(calls[0].url.origin,primary);
+  const reads = calls.filter(c => !c.url.searchParams.has('owner'));
+  assert.equal(reads.length,1);
+  assert.equal(reads[0].method,'GET');
+  assert.equal(reads[0].url.origin,primary);
+  if(!local.has('sj:owner:v1')) assert.equal(calls.length,1);
   verifyRoutes();
   assert.match(notice.textContent,/读取|加载/);
   const submit = () => form.dispatchEvent(new Event('submit',{cancelable:true}));
-  return {window,form,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes};
+  return {window,form,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes,
+    login,panel,undo,identity,tip};
 }
 async function check(topic,offline) {
   const p = page(topic);
@@ -317,10 +341,107 @@ async function checkReplies() {
   restored.verifyRoutes();
   console.log('PASS replies: cancel, topic-scoped recovery, quote, nested reply, hidden parent, reset');
 }
+async function checkOwner() {
+  const topic = 'notes/owner', local = new Map(), key = 'sj:owner:v1';
+  const token = 'ab'.repeat(32), challenge = 'cd'.repeat(32);
+  const visitor = {id:21,nickname:'访客',message:'留言',created:Date.now(),avatar:3};
+  const author = {...visitor,id:22,nickname:'shuijing',message:'回复',isOwner:true,reply:visitor};
+  const thread = {items:[visitor,author],more:false};
+  function request(p,action) {
+    const param = ['delete','restore'].includes(action) ? 'moderate' : 'owner';
+    const matches = p.calls.filter(c => c.url.searchParams.get(param)===action);
+    assert.equal(matches.length,1,action);
+    const c = matches[0];
+    assert.equal(c.method,'POST');
+    assert.equal(c.url.origin,primary);
+    assert.equal(c.url.href.includes(token),false);
+    const authorization = new Headers(c.options.headers).get('authorization');
+    assert.equal(authorization,['start','poll'].includes(action) ? null : 'Bearer '+token);
+    return c;
+  }
+  const p = page(topic,true,local);
+  p.calls[0].reply(thread);
+  await tick();
+  const [row,ownerRow] = p.list.children;
+  assert.ok(!findClass(p.list,'sj-delete'));
+  assert.ok(!findClass(row,'sj-badge'));
+  assert.ok(!findClass(row,'sj-owner-face'));
+  const face = findClass(ownerRow,'sj-owner-face');
+  assert.equal(face.tag,'img');
+  assert.equal(face.src,'owner.webp');
+  assert.equal(findClass(ownerRow,'sj-face'),face);
+  assert.equal(findClass(ownerRow,'sj-badge').tag,'span');
+  assert.equal(p.login.hidden,false);
+  p.login.click();
+  request(p,'start').reply({challenge,userCode:'ABCD-EFGH',interval:5,expiresIn:900});
+  await tick();
+  assert.match(contents(p.panel),/ABCD-EFGH/);
+  assert.ok(!local.has(key));
+  const [poll] = p.timers;
+  p.timers.delete(poll);
+  poll();
+  await tick();
+  const pending = request(p,'poll');
+  assert.equal(pending.body.challenge,challenge);
+  pending.reply({token,expiresIn:3600});
+  await tick();
+  assert.equal(local.get(key),token);
+  assert.equal(p.form.elements.nickname.value,'shuijing');
+  assert.equal(p.form.elements.nickname.readOnly,true);
+  assert.equal(findClass(p.shuffle,'sj-owner-face').src,'owner.webp');
+  assert.equal(p.browse.hidden,true);
+  const actions = findClass(row,'sj-actions');
+  assert.ok(findClass(actions,'sj-reply'));
+  const before = p.calls.length;
+  findClass(actions,'sj-delete').click();
+  assert.equal(p.calls.length,before);
+  findClass(actions,'sj-cancel').click();
+  assert.equal(p.calls.length,before);
+  assert.equal(row.hidden,false);
+  findClass(actions,'sj-delete').click();
+  assert.equal(p.calls.length,before);
+  findClass(actions,'sj-delete').click();
+  const del = request(p,'delete');
+  assert.deepEqual(del.body,{id:21});
+  del.reply({ok:true});
+  await tick();
+  assert.equal(row.hidden,true);
+  assert.equal(ownerRow.hidden,false);
+  assert.match(contents(findClass(ownerRow,'sj-quote')),/原评论已不可见/);
+  assert.equal(p.undo.hidden,false);
+  p.undo.children.find(n=>n.tag==='button').click();
+  const restore = request(p,'restore');
+  assert.deepEqual(restore.body,{id:21});
+  restore.reply({ok:true});
+  await tick();
+  assert.equal(row.hidden,false);
+  assert.equal(p.undo.hidden,true);
+  assert.match(contents(findClass(ownerRow,'sj-quote')),/访客/);
+  p.verifyRoutes();
+
+  const returning = page(topic,true,local);
+  returning.calls.find(c=>c.method==='GET').reply(thread);
+  await tick();
+  assert.ok(!findClass(returning.list,'sj-delete'));
+  request(returning,'status').reply({owner:true,expiresIn:3500});
+  await tick();
+  assert.ok(findClass(returning.list,'sj-delete'));
+  returning.verifyRoutes();
+  const expired = page(topic,true,local);
+  expired.calls.find(c=>c.method==='GET').reply(thread);
+  await tick();
+  request(expired,'status').reply({error:'站主登录已失效，请重新登录。'},401);
+  await tick();
+  assert.ok(!local.has(key));
+  assert.ok(!findClass(expired.list,'sj-delete'));
+  expired.verifyRoutes();
+  console.log('PASS owner: public badge, login, cancel, confirm delete, undo, saved and expired session');
+}
 (async () => {
   await check('notes/guestbook',false);
   await check('notes/reopening',true);
   await checkRoutes(false);
   await checkRoutes(true);
   await checkReplies();
+  await checkOwner();
 })().catch(err => { console.error(err); process.exitCode = 1; });
