@@ -57,6 +57,18 @@ async function initialize(db) {
   await ready;
 }
 const columns='id,nickname,message,avatar,browser,region,created';
+const wishColumns='id,message,nickname,created,avatar';
+const graphemes=new Intl.Segmenter('zh',{granularity:'grapheme'});
+function validateWish(data,nickname,message) {
+  if(typeof data.nickname!=='undefined' && typeof data.nickname!=='string' ||
+     typeof data.website!=='undefined' && data.website!=='')return '请检查祝福内容。';
+  if([...graphemes.segment(nickname)].length>12)return '昵称限 12 个字符。';
+  if(!message || [...message].length>80)return '祝福限 1 到 80 个字符。';
+  for(const text of [nickname,message]){
+    if(!/[^\s\p{Cf}\p{M}]/u.test(text) || /\p{Cs}/u.test(text))return '请填写可见文字。';
+    if(/(?:https?:|www\.|\/\/)/i.test(text.normalize('NFKC')))return '祝福和昵称中请勿添加链接。';
+  }
+}
 const clean=value=>typeof value==='string'?value.normalize('NFC').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
 
 const maxBytes=8192;
@@ -102,9 +114,17 @@ export default {
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
     const topic=url.searchParams.get('topic')||'';
-    if(!/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
+    const wish=topic==='christmas/2026';
+    if(!wish && !/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
     try {
       if(req.method==='GET') {
+        if(wish) {
+          await initialize(env.DB);
+          const {results}=await env.DB.prepare(
+            'SELECT '+wishColumns+' FROM comments WHERE topic=? AND hidden=0 ORDER BY id DESC LIMIT 60'
+          ).bind(topic).all();
+          return send({items:results,more:false});
+        }
         const before=Number(url.searchParams.get('before')??Number.MAX_SAFE_INTEGER);
         if(!Number.isSafeInteger(before)||before<1)return error('页码无效。');
         await initialize(env.DB);
@@ -127,18 +147,22 @@ export default {
       if(!data||data.website)return error('请检查留言内容。');
       const nickname=clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
       const message=clean(data.message);
-      if(nickname.length>20||!message||message.length>1000)return error('昵称限 20 字，留言限 1 到 1000 字。');
+      if(wish) {
+        const issue=validateWish(data,nickname,message);
+        if(issue)return error(issue);
+      }else if(nickname.length>20||!message||message.length>1000)return error('昵称限 20 字，留言限 1 到 1000 字。');
       if(/^(?:shuijing|水镜|站长|博主|管理员|admin)(?:[\s✓✔☑️]*)$/iu.test(nickname.normalize('NFKC')))return error('请换一个昵称。');
       if((message.match(/https?:\/\//ig)||[]).length>3)return error('请减少留言中的链接。');
-      const avatar=Number.isInteger(data.avatar)&&data.avatar>=0&&data.avatar<=2147483647
-        ?data.avatar:crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+      const avatarCount=wish?6:2147483648;
+      const avatar=Number.isInteger(data.avatar)&&data.avatar>=0&&data.avatar<avatarCount
+        ?data.avatar:crypto.getRandomValues(new Uint32Array(1))[0]%avatarCount;
       const now=Date.now();
       await initialize(env.DB);
       const item=await env.DB.prepare(
         'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created) '+
         'SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS '+
-        '(SELECT id FROM comments WHERE topic=? AND message=? AND created>? LIMIT 1) RETURNING '+columns
-      ).bind(topic,nickname,message,avatar,browser(req.headers.get('User-Agent')||''),region(req.cf),now,
+        '(SELECT id FROM comments WHERE topic=? AND message=? AND created>? LIMIT 1) RETURNING '+(wish?wishColumns:columns)
+      ).bind(topic,nickname,message,avatar,wish?'':browser(req.headers.get('User-Agent')||''),wish?'':region(req.cf),now,
         topic,message,now-60000).first();
       return item?send({item},201):error('这条留言刚刚已经发表。',409);
     }catch{

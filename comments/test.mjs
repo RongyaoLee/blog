@@ -143,3 +143,50 @@ test('Streaming body limit counts bytes across chunks even with an understated l
   assert.equal((await siteRequest({headers:{...jsonHeaders,'Content-Length':'8193'},body:json})).status,413);
   assert.equal((await siteRequest({headers:jsonHeaders,body:bytes})).status,201);
 });
+
+const wall='christmas/2026';
+test('Christmas wishes only expose public fields across both routes',async()=>{
+  const url=origin+'/api/comments?topic='+wall;
+  assert.deepEqual(await (await siteRequest({url})).json(),{items:[],more:false});
+  const data={message:'🎄'.repeat(80),avatar:5,browser:'Chrome',region:'SD'};
+  const saved=await request(data,wall);
+  assert.equal(saved.status,201);
+  const {item}=await saved.json();
+  assert.deepEqual(item,{id:item.id,message:data.message,nickname:'匿名访客',created:item.created,avatar:5});
+  assert.deepEqual({...db.prepare('SELECT browser,region FROM comments WHERE id=?').get(item.id)},
+    {browser:'',region:''});
+  assert.deepEqual(await (await siteRequest({url})).json(),{items:[item],more:false});
+  assert.equal((await request(data,wall)).status,409);
+  assert.equal((await request(data,'notes/christmas')).status,201);
+  const nickname='👩🏻‍💻'.repeat(12);
+  const result=await siteRequest({url,headers:jsonHeaders,body:JSON.stringify({nickname,message:'平安夜',avatar:0})});
+  assert.equal(result.status,201);
+  const {items}=await (await request(null,wall)).json();
+  assert.equal(items.length,2);
+  assert.equal(items[0].nickname,nickname);
+  assert.equal(items[0].avatar,0);
+});
+test('Christmas validation, origin, spam and throttling',async()=>{
+  assert.equal((await request(null,'christmas/2025')).status,400);
+  assert.equal((await request(post,wall,{origin:'null'})).status,403);
+  const capped={...env,POST_LIMIT:{limit:async()=>({success:false})}};
+  assert.equal((await request(post,wall,{env:capped})).status,429);
+  for(const bad of [{message:'🎄'.repeat(81)},{message:'\u200b'},{message:42},{nickname:'好'.repeat(13)},
+    {nickname:123},{nickname:'管理员'},{message:'https://example.org'},{nickname:'www.example.org'},{website:'bot'}])
+    assert.equal((await request({...post,...bad},wall)).status,400);
+});
+test('Christmas wall returns only the newest 60 visible wishes, with valid ornament colors',async()=>{
+  for(let i=0;i<62;i++){
+    const saved=await request({message:'祝福 '+i,avatar:[-1,6,1.5,'2',null,undefined][i%6]},wall);
+    assert.equal(saved.status,201);
+    const {item}=await saved.json();
+    assert.ok(Number.isInteger(item.avatar)&&item.avatar>=0&&item.avatar<=5);
+    if(i===60)db.prepare('UPDATE comments SET hidden=1 WHERE id=?').run(item.id);
+  }
+  const {items,more}=await (await request(null,wall,{before:1})).json();
+  assert.equal(more,false);
+  assert.equal(items.length,60);
+  assert.equal(items[0].message,'祝福 61');
+  assert.equal(items[1].message,'祝福 59');
+  assert.equal(items.at(-1).message,'祝福 1');
+});
