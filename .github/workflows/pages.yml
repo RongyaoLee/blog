@@ -31,6 +31,7 @@ jobs:
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
+          node comments/test.mjs
           python3 -m venv "$RUNNER_TEMP/blog"
           "$RUNNER_TEMP/blog/bin/pip" install markdown-it-py==4.0.0 'fonttools>=4.60.2,<5' 'brotli>=1.2,<2' tinycss2==1.4.0
           "$RUNNER_TEMP/blog/bin/python" build.py _original public "$SITE_URL"

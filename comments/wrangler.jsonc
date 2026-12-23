@@ -7,7 +7,7 @@
     "enabled": false
   },
   "vars": {
-    "SITE_ORIGIN": ""
+    "SITE_ORIGIN": "https://shuijing.win"
   },
   "d1_databases": [
     {
