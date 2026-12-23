@@ -111,7 +111,7 @@ def filters():
     return f'<div hidden><div class="filters" role="group" aria-label="筛选近作">{options}</div></div>'
 
 def comments(path,root):
-    topic = path.removeprefix('old/').strip('/')
+    topic = path.strip('/')
     return f'''<section class="comments" data-topic="{esc(topic)}" aria-label="评论区"><h2>评论</h2><div class="thread"><noscript>请启用 JavaScript 查看评论。</noscript></div></section>
 <script defer src="{root}{thread_script}"></script>'''
 
@@ -213,13 +213,6 @@ put('index.xml',f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><chan
 pages+=['fireworks.html','old/']+['old/'+p for _,p,__ in oldposts]
 put('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+esc(base+'/'+quote(url))+'</loc></url>' for url in pages)+'</urlset>')
 build_archive(legacy, out, base)
-for _,path,_ in oldposts:
-    if not path.startswith('post/'): continue
-    target=out/'old'/path/'index.html'
-    markup=target.read_text('utf-8')
-    if '</main>' not in markup:
-        raise ValueError(f'Missing article container in {path}')
-    put('old/'+path+'index.html',markup.replace('</main>',comments('old/'+path,prefix)+'</main>',1))
 
 print('Generated',len(pages),'sitemap entries for',base)
 
