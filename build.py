@@ -240,6 +240,11 @@ put('index.xml',f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><chan
 pages+=['fireworks.html','old/']+['old/'+p for _,p,__ in oldposts]
 put('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+esc(base+'/'+quote(url))+'</loc></url>' for url in pages)+'</urlset>')
 build_archive(legacy, out, base)
+# Do not accidentally reactivate an embedded third-party widget in the archive.
+for archived in (out/'old').rglob('*.html'):
+    html = archived.read_text('utf-8')
+    if re.search(r'(?i)@waline/client|<section[^>]+data-topic=|<script[^>]+/comments(?:-\w+)?\.js', html):
+        raise ValueError(f'Comment widget found in archive: {archived.relative_to(out)}')
 
 print('Generated',len(pages),'sitemap entries for',base)
 
