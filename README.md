@@ -41,9 +41,9 @@
 
 ## 评论
 
-旧博客只读，保留文章与原有排版。新站的评论组件只在配置了服务地址后加载。匿名留言不需要登录，昵称选填，点头像可随机换一只像素动物。留言公开显示浏览器主版本和 IP 属地。数据库不保存 IP、完整浏览器标识或邮箱。
+旧博客只读，保留文章与原有排版。新站的评论组件只在配置了服务地址后加载。匿名留言不需要登录，昵称选填，点头像可随机换一只像素动物。「表情」可在光标处插入 Emoji、符号和颜文字，最近使用的选择只保存在当前浏览器。留言公开显示浏览器主版本和 IP 属地。数据库不保存 IP、完整浏览器标识或邮箱。
 
-[评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。第一次读取时自动建表。先验证服务，再将服务的 HTTPS 来源写入仓库根目录 `comments-api.txt`，末尾不加斜杠。留空会隐藏整个表单，不会删除历史留言。
+[评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。在 Cloudflare 的构建设置中配置加密变量 `D1_ID`，构建命令为 `node bind.mjs`，部署命令为 `npx wrangler deploy`。第一次读取时自动建表。先验证服务，再将服务的 HTTPS 来源写入仓库根目录 `comments-api.txt`，末尾不加斜杠。留空会隐藏整个表单，不会删除历史留言。
 
 评论按文章路径区分。更换域名时也要更新允许的 `SITE_ORIGIN`。管理员可在 D1 的 `comments` 表中将指定记录的 `hidden` 设为 1 来隐藏留言。在 Node 22.13 或更新版本中执行 `node comments/test.mjs` 可运行本地测试。
 

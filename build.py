@@ -151,6 +151,9 @@ def page(path, heading, body, desc=description,tab=None):
     root='../'*path.count('/') or './'
     if path=='404.html': root=prefix
     else: pages.append(path)
+    page_css = critical_css
+    if 'data-topic=' in body:
+        page_css += '\n' + (src / 'emoji.css').read_text('utf-8')
     title=(heading+' · ' if heading else '')+name
     nav=''
     for caption,href,key in nav_links:
@@ -168,7 +171,7 @@ def page(path, heading, body, desc=description,tab=None):
 <link rel="canonical" href="{esc(base)}/{quote(path)}">
 <link rel="alternate" type="application/rss+xml" title="{name}" href="{root}index.xml">
 <script>try{{const t=localStorage.getItem('sj-theme');if(t)document.documentElement.dataset.mode=t}}catch{{}}</script>
-<style>{critical_css}</style>
+<style>{page_css}</style>
 </head><body data-root="{root}">
 <a href="#main" class="skip">跳到正文</a>
 <div class="layout">

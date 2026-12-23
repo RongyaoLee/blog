@@ -39,6 +39,21 @@ jobs:
           test -s public/index.html
           test -s public/old/dist/app.css
           test -s public/old/index.html
+      - name: Check comment API, CORS and D1 without publishing a test message
+        if: hashFiles('comments-api.txt') != ''
+        run: |
+          api=$(head -1 comments-api.txt)
+          case "$api" in
+            https://shuijing-comments.shuijing-win.workers.dev|https://comments.shuijing.win) ;;
+            *) echo "Unrecognized comment origin"; exit 1 ;;
+          esac
+          url="$api/comments?topic=notes/reopening"
+          curl --max-time 12 --retry 2 --retry-all-errors -fsS -H "Origin: https://shuijing.win" -D "$RUNNER_TEMP/headers" "$url" -o "$RUNNER_TEMP/thread"
+          grep -qi '^access-control-allow-origin: https://shuijing.win' "$RUNNER_TEMP/headers"
+          jq -e '(.items|type)=="array" and (.more|type)=="boolean"' "$RUNNER_TEMP/thread" >/dev/null
+          status=$(curl --max-time 12 -sS -o /dev/null -w '%{http_code}' -H 'Origin: https://shuijing.win' -H 'Content-Type: application/json' --data '{"message":""}' "$url")
+          test "$status" = 400
+          echo "Live D1 read and comment validation passed"
       - uses: actions/upload-pages-artifact@v4
         with:
           path: public
@@ -68,7 +83,7 @@ jobs:
           done
           # Never follow an off-site redirect. Check the bytes served to mobile clients.
           ua="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
-          for page in index.html old/index.html notes/reopening/index.html archive/index.html public/favicon-*.png public/avatar-*.webp old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
+          for page in index.html old/index.html notes/reopening/index.html archive/index.html public/comments-*.js public/favicon-*.png public/avatar-*.webp old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
             file=${page#public/}
             url="https://shuijing.win/${file%index.html}"
             if curl --compressed -sSf -A "$ua" --proto '=https' --max-time 20 -o "$RUNNER_TEMP/served" \

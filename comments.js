@@ -137,6 +137,122 @@ function newFace() {
 newFace();
 shuffle.onclick=newFace;
 
+// Keep the picker local. Only the selected group creates buttons.
+const groups = {
+  '常用': '😊 😂 🥰 🥹 😎 🤔 😭 🥳 👍 👏 🙏 🤝 🫶 ❤️ ✨ 🎉 🔥 🌹 🍵 🐱 🎈 💯 🌙 ⭐',
+  '表情': '😀 😃 😄 😁 😆 😅 😂 🤣 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😋 😜 🤪 🤗 🤭 🫢 🫣 🤔 🫡 🤫 🫠 😶 😏 😒 🙄 😬 😮‍💨 😴 😪 🥱 🤓 🧐 😎 🥳 🤩 🥹 🥺 😳 😮 😱 😨 😰 😢 😭 😤 😡 🤯 🥵 🥶 😵‍💫 🤧 😷 🤡 👻 🤖 👽 💩',
+  '手势': '👋 🤚 🖐️ ✋ 🖖 🫶 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 👇 ☝️ 🫵 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💪 👀',
+  '动物': '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐨 🐯 🦁 🐮 🐷 🐸 🐵 🙈 🙉 🙊 🐣 🐧 🐦 🐤 🦆 🦉 🦄 🐝 🦋 🐌 🐢 🐙 🐬 🐳 🦕 🦖 🐈‍⬛ 🐾',
+  '生活': '🌱 🍀 🌸 🌹 🌻 🍁 🌙 ☀️ ⭐ 🌈 ❄️ 🌊 🎈 🎉 🎁 🎂 🎶 🎧 🎮 🏀 ⚽ 🚲 🚀 💻 📚 📷 ✏️ 💡 🍎 🍓 🍉 🍒 🍑 🍋 🍇 🍊 🍔 🍟 🍕 🍜 🍣 🍙 🥟 🍞 🍰 🍦 🍪 🍩 ☕ 🍵 🧋 🥤',
+  '符号': '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🩷 💖 💕 💔 ❤️‍🔥 💯 🔥 ✨ 💫 💬 💤 ✅ ❌ ❓ ❗ ⚠️ ✔ ✖ ♥ ♡ ★ ☆ ✦ ✧ ☀ ☾ ♪ ♫ ∞ ≈ ≠ ± × ÷ ↔ ↑ ↓ ← → ↗',
+  '颜文字': '(๑•̀ㅂ•́)و✧|(*´▽`*)|٩(ˊᗜˋ*)و|(｡･ω･｡)ﾉ♡|ʕ•ᴥ•ʔ|(ฅ^·ﻌ·^ฅ)|(●’◡’●)ﾉ|(づ｡◕‿‿◕｡)づ|ヾ(≧▽≦*)o|( •̀ ω •́ )✧|(〃∀〃)|(￣▽￣)／|(´･ω･`)|(╥﹏╥)|QAQ|Σ(°△°‖)︴|╮(￣▽￣)╭|(〜￣▽￣)〜'
+};
+for(const key in groups)groups[key]=groups[key].split(key==='颜文字'?'|':' ');
+const symbols = new Set(Object.values(groups).flat());
+let recent = [];
+try {
+  const saved = JSON.parse(localStorage.getItem('sj-emoji'));
+  if(Array.isArray(saved)) recent = saved.filter(s=>symbols.has(s)).slice(0,16);
+} catch {}
+function control(text,cls) {
+  const button = make('button',cls,text);
+  button.type='button';
+  return button;
+}
+const picker=make('div','sj-picker'), panel=make('div','sj-palette');
+const toggle=control('表情','sj-toggle'), tabs=make('div','sj-categories'), choices=make('div','sj-options');
+const smile=make('span','','☺︎');
+smile.setAttribute('aria-hidden','true');
+toggle.prepend(smile);
+panel.id='sj-emoji-panel';
+panel.hidden=true;
+toggle.setAttribute('aria-controls',panel.id);
+toggle.setAttribute('aria-expanded','false');
+tabs.setAttribute('role','group');
+tabs.setAttribute('aria-label','表情分类');
+choices.setAttribute('role','group');
+panel.append(tabs,choices);
+picker.append(toggle,panel);
+draft.after(picker);
+let selected='常用', composing=false;
+const lengthWarning='剩余字数不足，请删减后再插入。';
+draft.addEventListener('input',()=>{if(result.textContent===lengthWarning)result.textContent=''});
+draft.addEventListener('compositionstart',()=>{composing=true});
+draft.addEventListener('compositionend',()=>{composing=false});
+function closePicker(){
+  panel.hidden=true;
+  toggle.setAttribute('aria-expanded','false');
+}
+function insertSymbol(symbol){
+  if(composing)return;
+  const {selectionStart:start,selectionEnd:end,maxLength}=draft;
+  if(maxLength>=0 && draft.value.length-(end-start)+symbol.length>maxLength){
+    result.textContent=lengthWarning;
+    return;
+  }
+  draft.setRangeText(symbol,start,end,'end');
+  draft.dispatchEvent(new Event('input',{bubbles:true}));
+  recent=[symbol,...recent.filter(s=>s!==symbol)].slice(0,16);
+  try{localStorage.setItem('sj-emoji',JSON.stringify(recent))}catch{}
+  closePicker();
+  draft.focus({preventScroll:true});
+  draft.setSelectionRange(start+symbol.length,start+symbol.length);
+}
+function showGroup(name){
+  selected=name;
+  for(const tab of tabs.children)tab.setAttribute('aria-pressed',String(tab.textContent===name));
+  const items=name==='常用'?[...new Set([...recent,...groups[name]])]:groups[name];
+  choices.classList.toggle('sj-kaomoji',name==='颜文字');
+  choices.setAttribute('aria-label',name);
+  choices.replaceChildren(...items.map((symbol,i)=>{
+    const button=control(symbol);
+    button.tabIndex=i===0?0:-1;
+    button.setAttribute('aria-label','插入 '+symbol);
+    button.onclick=()=>insertSymbol(symbol);
+    return button;
+  }));
+  choices.scrollTop=0;
+}
+for(const key in groups){
+  const tab=control(key);
+  tab.onclick=()=>showGroup(key);
+  tabs.append(tab);
+}
+toggle.onclick=()=>{
+  if(!panel.hidden){closePicker();return}
+  panel.hidden=false;
+  toggle.setAttribute('aria-expanded','true');
+  showGroup(selected);
+  tabs.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+};
+choices.addEventListener('keydown',e=>{
+  const buttons=[...choices.children], i=buttons.indexOf(e.target);
+  if(i<0)return;
+  const cols=buttons.findIndex(b=>b.offsetTop!==buttons[0].offsetTop);
+  const width=cols<0?buttons.length:cols;
+  const next={ArrowLeft:i-1,ArrowRight:i+1,ArrowUp:i-width,ArrowDown:i+width,Home:0,End:buttons.length-1}[e.key];
+  if(typeof next!=='number')return;
+  e.preventDefault();
+  if(next<0 && e.key==='ArrowUp'){tabs.querySelector('[aria-pressed="true"]').focus();return}
+  const target=buttons[Math.max(0,Math.min(next,buttons.length-1))];
+  for(const b of buttons)b.tabIndex=b===target?0:-1;
+  target.focus();
+});
+tabs.addEventListener('keydown',e=>{
+  const buttons=[...tabs.children],i=buttons.indexOf(e.target);
+  if(e.key==='ArrowDown'){e.preventDefault();choices.querySelector('[tabindex="0"]').focus();return}
+  if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();
+  const tab=buttons[(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length];
+  tab.focus();tab.click();
+});
+picker.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && !panel.hidden){e.preventDefault();closePicker();toggle.focus()}
+});
+function dismiss(e){if(!panel.hidden&&!picker.contains(e.target))closePicker()}
+document.addEventListener('pointerdown',dismiss);
+document.addEventListener('focusin',dismiss);
+
 async function api(url,body) {
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),10000);
@@ -189,6 +305,7 @@ async function load() {
 more.onclick=load;
 form.addEventListener('submit',async e=>{
   e.preventDefault();
+  closePicker();
   if(send.disabled)return;
   const data=Object.fromEntries(new FormData(form));
   if(!data.message.trim()){result.textContent='先写点内容吧。';draft.focus();return}
@@ -208,3 +325,4 @@ form.addEventListener('submit',async e=>{
 form.hidden=false;
 load();
 })();
+
