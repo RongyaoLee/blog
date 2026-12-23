@@ -36,7 +36,7 @@ function fixture(t) {
       state.reads++;
       assert.equal(opts.method,'GET');
       assert.equal(opts.headers.Authorization,'Bearer '+state.access);
-      return Response.json({id:state.id,login:'RongyaoLee'});
+      return state.profile || Response.json({id:state.id,login:'RongyaoLee'});
     }
     assert.equal(opts.method,'POST');
     const form = Object.fromEntries(opts.body);
@@ -50,6 +50,7 @@ function fixture(t) {
     state.exchanges++;
     const reply = state.replies.shift();
     if (reply instanceof Error) throw reply;
+    if (reply instanceof Response) return reply;
     return Response.json(reply || {access_token:state.access});
   });
   const request = (token,body={})=>new Request('https://example.com/api/owner',{
@@ -170,4 +171,62 @@ test('GitHub refusal, expiry and network failure consume challenges',async t=>{
     await poll(410);
   }
   assert.equal(state.reads,0);
+});
+
+test('4xx pending and slow_down keep the challenge alive until a 2xx exchange',async t=>{
+  const {begin,advance,state} = fixture(t);
+  state.replies.push(
+    Response.json({error:'authorization_pending',error_description:state.device},{status:400}),
+    Response.json({error:'slow_down',interval:14},{status:429})
+  );
+  const poll = await begin();
+  advance(6);
+  assert.deepEqual(await poll(),{pending:true,interval:6});
+  advance(6);
+  assert.deepEqual(await poll(),{pending:true,interval:14});
+  advance(13);
+  assert.deepEqual(await poll(),{pending:true,interval:14});
+  assert.equal(state.exchanges,2);
+  assert.equal(state.reads,0);
+  advance(1);
+  assert.ok((await poll()).token);
+  assert.equal(state.reads,1);
+});
+
+test('only expected OAuth errors pass through on 4xx, never tokens or redirects',async t=>{
+  const {begin,advance,state,db} = fixture(t);
+  for (const [status,body,expected] of [
+    [400,{error:'expired_token'},410],
+    [403,{error:'access_denied'},403],
+    [302,{error:'authorization_pending'},502],
+    [503,{error:'authorization_pending'},502],
+    [400,{error:'authorization_pending',access_token:state.access},502],
+    [422,{error:state.device,error_description:state.access},502],
+    [307,{access_token:state.access},502],
+    [403,{access_token:state.access},502],
+    [500,{access_token:state.access},502]
+  ]) {
+    state.replies.push(Response.json(body,{status}));
+    const poll = await begin();
+    advance(6);
+    const {error} = await poll(expected);
+    if (expected===502) assert.ok(error.includes('轮询授权失败（HTTP '+status));
+    await poll(410);
+  }
+  assert.equal(state.reads,0);
+  assert.equal(db.prepare('SELECT * FROM owner_sessions').get(),undefined);
+});
+
+test('safe diagnostics distinguish malformed responses, timeout and profile rejection',async t=>{
+  const {begin,advance,state,db} = fixture(t);
+  state.replies.push(new Response(state.device,{status:403}),
+    new DOMException(state.access,'TimeoutError'), {error:'device_flow_disabled'});
+  state.profile = Response.json({id:state.id},{status:403});
+  for (const reason of ['HTTP 403，响应格式异常','请求超时','应用未启用设备授权','核验账号失败（HTTP 403']) {
+    const poll = await begin();
+    advance(6);
+    assert.ok((await poll(502)).error.includes(reason));
+  }
+  assert.equal(state.reads,1);
+  assert.equal(db.prepare('SELECT * FROM owner_sessions').get(),undefined);
 });

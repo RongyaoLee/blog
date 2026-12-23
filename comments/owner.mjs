@@ -39,6 +39,19 @@ export async function isOwner(request, env) {
   return Boolean(await session(request, env));
 }
 
+const exchangeURL = 'https://github.com/login/oauth/access_token';
+const deviceErrors = new Map([
+  ['incorrect_client_credentials','应用 ID 无效'],
+  ['device_flow_disabled','应用未启用设备授权'], ['unsupported_grant_type','授权类型不受支持']
+]);
+
+class GitHubResponseError extends Error {}
+function githubFailure(stage, e) {
+  const reason = e instanceof GitHubResponseError ? e.message
+    : e?.name === 'TimeoutError' ? '请求超时' : '网络异常';
+  return error('GitHub '+stage+'失败（'+reason+'），请重新登录。',502);
+}
+
 async function github(url, fields, token) {
   const headers = {Accept:'application/json', 'User-Agent':'shuijing-owner'};
   if (fields) headers['Content-Type']='application/x-www-form-urlencoded';
@@ -48,8 +61,24 @@ async function github(url, fields, token) {
     body:fields ? new URLSearchParams(fields) : undefined,
     signal:AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw Object.assign(new Error('GitHub unavailable'),{httpStatus:response.status});
-  return response.json();
+  const failure = detail => new GitHubResponseError('HTTP '+response.status+(detail ? '，'+detail : ''));
+  const exchange = url === exchangeURL;
+  // Only OAuth errors can be useful on 4xx. Never accept a token from such a reply.
+  if (!response.ok && !(exchange && response.status >= 400 && response.status < 500))
+    throw failure();
+  const data = await response.json().catch(()=>null);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw failure('响应格式异常');
+  if (exchange && 'error' in data) {
+    if ('access_token' in data) throw failure('授权响应异常');
+    const {error,interval} = data;
+    if (['authorization_pending','slow_down','access_denied','expired_token','incorrect_device_code'].includes(error))
+      return {error,interval};
+    throw failure(deviceErrors.get(error) || '授权请求被拒绝');
+  }
+  if (!response.ok) throw failure();
+  if (exchange && !(typeof data.access_token === 'string' && data.access_token))
+    throw failure('缺少授权令牌');
+  return data;
 }
 
 async function start(request, env) {
@@ -60,8 +89,7 @@ async function start(request, env) {
   try {
     data=await github('https://github.com/login/device/code',{client_id:app});
   } catch(e) {
-    const reason=e.httpStatus ? 'HTTP '+e.httpStatus : e.name==='SyntaxError' ? '响应格式异常' : '网络异常';
-    return error('GitHub 暂时无法签发设备码（'+reason+'），请稍后再试。',502);
+    return githubFailure('签发设备码',e);
   }
   if (!data.device_code || !data.user_code || !(Number.isSafeInteger(data.expires_in) && data.expires_in > 0)
       || !(Number.isSafeInteger(data.interval) && data.interval > 0)) {
@@ -118,12 +146,12 @@ async function poll(request, env) {
   }
   let result;
   try {
-    result = await github('https://github.com/login/oauth/access_token', {
+    result = await github(exchangeURL, {
       client_id:app, device_code:row.device, grant_type:'urn:ietf:params:oauth:grant-type:device_code'
     });
-  } catch {
+  } catch (e) {
     await db.prepare('DELETE FROM owner_devices WHERE hash=?').bind(hash).run();
-    return error('GitHub 暂时无法连接，请重新登录。',502);
+    return githubFailure('轮询授权',e);
   }
   if (result.error === 'authorization_pending' || result.error === 'slow_down') {
     const delay = Math.max(row.delay+(result.error === 'slow_down' ? 5 : 0),
@@ -135,7 +163,12 @@ async function poll(request, env) {
   await db.prepare('DELETE FROM owner_devices WHERE hash=?').bind(hash).run();
   if (result.error === 'access_denied') return error('GitHub 授权已取消。',403);
   if (result.error || !result.access_token || Date.now() >= row.expires) return expired();
-  const user = await github('https://api.github.com/user', null, result.access_token);
+  let user;
+  try {
+    user = await github('https://api.github.com/user', null, result.access_token);
+  } catch (e) {
+    return githubFailure('核验账号',e);
+  }
   if (user.id !== OWNER_ID) return error('此 GitHub 账号不是站主。',403);
   if (Date.now() >= row.expires) return expired();
   const token = random();
