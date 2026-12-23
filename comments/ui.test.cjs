@@ -20,6 +20,7 @@ class Element extends EventTarget {
   replaceChildren(...nodes) { this.children = nodes; }
   setAttribute(name, value) { this[name] = value; }
   after() {}
+  scrollIntoView() {}
   focus() { this.dispatchEvent(new Event('focus')); }
   click() { if (!this.disabled) this.onclick?.(); }
   getContext() {
@@ -86,7 +87,7 @@ function page(topic, hasBackup = false) {
   verifyRoutes();
   assert.match(notice.textContent,/读取|加载/);
   const submit = () => form.dispatchEvent(new Event('submit',{cancelable:true}));
-  return {window,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes};
+  return {window,form,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes};
 }
 async function check(topic,offline) {
   const p = page(topic);
@@ -208,9 +209,118 @@ async function checkRoutes(failPrimary) {
   trace();
   console.log('PASS',failPrimary ? 'GET fallback' : 'primary only','one POST to confirmed route, no replay');
 }
+function findClass(root,name) {
+  if (root.className?.split(' ').includes(name)) return root;
+  for (const node of root.children || []) {
+    const found = findClass(node,name);
+    if (found) return found;
+  }
+}
+function contents(node) {
+  return typeof node === 'string' ? node : node.textContent + node.children.map(contents).join('');
+}
+async function checkReplies() {
+  const topic = 'notes/replies';
+  const parent = {id:11,nickname:'测试',message:'第一句',created:Date.now(),avatar:2};
+  const context = p => findClass(p.form,'sj-reply-context');
+  const active = p => {
+    assert.equal(context(p).hidden,false);
+    assert.equal(p.send.textContent,'发表回复');
+  };
+  const inactive = p => {
+    assert.ok(!context(p) || context(p).hidden);
+    assert.notEqual(p.send.textContent,'发表回复');
+  };
+  function type(p,value) {
+    p.message.value = value;
+    p.message.dispatchEvent(new Event('input'));
+  }
+  function post(p) {
+    const count = p.calls.length;
+    p.submit();
+    assert.equal(p.calls.length,count+1);
+    const request = p.calls.at(-1);
+    assert.equal(request.method,'POST');
+    assert.equal(request.body.message,p.message.value);
+    return request;
+  }
+  const p = page(topic);
+  p.calls[0].reply({items:[parent],more:false});
+  await tick();
+  const reply = findClass(p.list,'sj-reply');
+  reply.click();
+  active(p);
+  assert.match(contents(context(p)),/回复 @测试/);
+  assert.match(contents(context(p)),/第一句/);
+  p.window.dispatchEvent(new Event('pagehide'));
+  inactive(page(topic));
+  type(p,'普通评论');
+  findClass(context(p),'sj-cancel-reply').click();
+  inactive(p);
+  assert.equal(p.message.value,'普通评论');
+  const canceled = page(topic);
+  inactive(canceled);
+  assert.equal(canceled.message.value,'普通评论');
+  const plain = post(p);
+  assert.ok(!Object.hasOwn(plain.body,'replyTo'));
+  plain.reply({item:{...plain.body,id:12,created:Date.now()}});
+  await tick();
+  assert.equal(p.message.value,'');
+  assert.ok(!findClass(p.list.children[0],'sj-quote'));
+
+  reply.click();
+  type(p,'第二句');
+  const failed = post(p);
+  assert.equal(failed.body.replyTo,11);
+  failed.reject(new TypeError('offline'));
+  await tick();
+  active(p);
+  assert.equal(p.message.value,'第二句');
+  p.window.dispatchEvent(new Event('pagehide'));
+  const other = page('notes/unrelated');
+  inactive(other);
+  assert.equal(other.message.value,'');
+  const restored = page(topic);
+  active(restored);
+  assert.match(contents(context(restored)),/回复 @测试/);
+  assert.equal(restored.message.value,'第二句');
+  restored.calls[0].reply({items:[parent],more:false});
+  await tick();
+  assert.match(contents(context(restored)),/第一句/);
+  const retry = post(restored);
+  assert.equal(retry.body.replyTo,11);
+  retry.reply({item:{...retry.body,id:13,created:Date.now(),reply:parent}});
+  await tick();
+  inactive(restored);
+  assert.equal(restored.message.value,'');
+  inactive(page(topic));
+  const row = restored.list.children[0];
+  const quote = contents(findClass(row,'sj-quote'));
+  assert.match(quote,/测试/);
+  assert.match(quote,/第一句/);
+
+  findClass(row,'sj-reply').click();
+  active(restored);
+  type(restored,'第三句');
+  const nested = post(restored);
+  assert.equal(nested.body.replyTo,13);
+  nested.reply({item:{...nested.body,id:14,created:Date.now(),reply:{id:13}}});
+  await tick();
+  assert.match(contents(findClass(restored.list.children[0],'sj-quote')),/原评论已不可见/);
+  inactive(restored);
+  type(restored,'新的普通评论');
+  const next = post(restored);
+  assert.ok(!Object.hasOwn(next.body,'replyTo'));
+  next.reply({item:{...next.body,id:15,created:Date.now()}});
+  await tick();
+  p.verifyRoutes();
+  restored.verifyRoutes();
+  console.log('PASS replies: cancel, topic-scoped recovery, quote, nested reply, hidden parent, reset');
+}
 (async () => {
   await check('notes/guestbook',false);
   await check('notes/reopening',true);
   await checkRoutes(false);
   await checkRoutes(true);
+  await checkReplies();
 })().catch(err => { console.error(err); process.exitCode = 1; });

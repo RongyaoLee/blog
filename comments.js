@@ -217,13 +217,46 @@ draft.addEventListener('focus',()=>openGallery(false));
 
 // Keep unfinished text in this tab only. Never replay a write after a timeout.
 const draftKey='sj:draft:'+area.dataset.topic;
+const parentKey=draftKey+':parent';
+const banner=make('div','sj-reply-context'),preview=make('div','sj-reply-body');
+const targetName=make('strong'),snippet=make('p'),cancelReply=make('button','sj-cancel-reply','取消回复');
+cancelReply.type='button';
+preview.setAttribute('role','status');
+preview.append(targetName,snippet);banner.append(preview,cancelReply);
+banner.hidden=true;form.prepend(banner);
+let responding=null;
+function excerpt(message){
+  const chars=Array.from((message||'').replace(/\s+/g,' ').trim());
+  return chars.length>90?chars.slice(0,90).join('')+'…':chars.join('');
+}
+function replyMode(target){
+  responding=target;
+  banner.hidden=!target;
+  targetName.textContent=target?'回复 @'+target.nickname:'';
+  snippet.textContent=target?excerpt(target.message):'';
+  send.textContent=target?'发表回复':'发表评论';
+}
+function address(target){
+  if(send.disabled)return;
+  result.textContent='';
+  replyMode(target);saveDraft();
+  form.scrollIntoView?.({block:'center',behavior:'instant'});
+  draft.focus({preventScroll:true});
+}
+cancelReply.onclick=()=>address(null);
 function saveDraft() {
   try {
     if(draft.value)sessionStorage.setItem(draftKey,draft.value);
     else sessionStorage.removeItem(draftKey);
+    if(responding&&draft.value)sessionStorage.setItem(parentKey,JSON.stringify([responding.id,responding.nickname]));
+    else sessionStorage.removeItem(parentKey);
   }catch{}
 }
-try{if(!draft.value)draft.value=sessionStorage.getItem(draftKey)||''}catch{}
+try{
+  if(!draft.value)draft.value=sessionStorage.getItem(draftKey)||'';
+  const [id,nickname]=JSON.parse(sessionStorage.getItem(parentKey)||'[]');
+  if(draft.value&&Number.isSafeInteger(id)&&id>0&&typeof nickname==='string')replyMode({id,nickname});
+}catch{}
 draft.addEventListener('input',saveDraft);
 window.addEventListener('pagehide',saveDraft);
 
@@ -364,13 +397,28 @@ const known=new Set();
 function render(item,prepend=false){
   if(known.has(item.id))return;
   known.add(item.id);
+  if(responding?.id===item.id)replyMode(item);
   const row=make('article','sj-message'), body=make('div');
+  row.id='comment-'+item.id;
   const title=make('div','sj-author'),date=make('time','',when.format(item.created));
   date.dateTime=new Date(item.created).toISOString();
   title.append(make('strong','',item.nickname),date);
   const tags=[item.browser,item.region?'IP 属地 '+item.region:''].filter(Boolean);
-  body.append(title,make('p','sj-text',item.message));
-  if(tags.length)body.append(make('small','',tags.join(' · ')));
+  body.append(title);
+  if(item.reply){
+    const quote=make('blockquote','sj-quote');
+    if(item.reply.nickname){
+      quote.append(make('strong','','回复 @'+item.reply.nickname),make('span','',excerpt(item.reply.message)));
+    }else quote.textContent='原评论已不可见';
+    body.append(quote);
+  }
+  body.append(make('p','sj-text',item.message));
+  const line=make('div','sj-meta'),reply=make('button','sj-reply','回复');
+  reply.type='button';
+  reply.setAttribute('aria-label','回复 '+item.nickname);
+  reply.onclick=()=>address(item);
+  if(tags.length)line.append(make('small','',tags.join(' · ')));
+  line.append(reply);body.append(line);
   row.append(face(item.avatar),body);
   if(prepend)list.prepend(row);else list.append(row);
 }
@@ -423,19 +471,21 @@ form.addEventListener('submit',async e=>{
   if(!data.message.trim()){result.textContent='先写点内容吧。';draft.focus();return}
   saveDraft();
   openGallery(false);
-  send.disabled=shuffle.disabled=browse.disabled=true;
-  result.textContent='正在发表…';
+  const parent=responding?.id;
+  if(parent)data.replyTo=parent;
+  send.disabled=shuffle.disabled=browse.disabled=cancelReply.disabled=true;
+  result.textContent=parent?'正在回复…':'正在发表…';
   try{
     if(secondary && reading)await reading.catch(()=>{});
     const {item}=await api(preferred,{...data,avatar:seed});
     render(item,true);
-    if(draft.value===data.message){draft.value='';saveDraft();newFace()}
+    if(draft.value===data.message){draft.value='';replyMode(null);saveDraft();newFace()}
     state.textContent='';
-    result.textContent='已发表。';
+    result.textContent=parent?'回复已发表。':'已发表。';
   }catch(err){
     result.textContent=err.messageForReader||'未收到发表确认，文字已保留。请先重新加载留言，确认后再试。';
     if(!err.messageForReader){more.hidden=false;more.textContent='重新加载';before=0;retryRead=true}
-  }finally{send.disabled=shuffle.disabled=browse.disabled=false}
+  }finally{send.disabled=shuffle.disabled=browse.disabled=cancelReply.disabled=false}
 });
 form.hidden=false;
 if('IntersectionObserver' in window){

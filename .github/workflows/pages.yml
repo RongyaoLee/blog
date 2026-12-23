@@ -88,6 +88,8 @@ jobs:
                       if not (isinstance(payload, dict) and isinstance(payload.get("items"), list)
                               and isinstance(payload.get("more"), bool)):
                           raise ValueError("unexpected thread format")
+                      if topic.startswith("notes/") and not all("reply" in row for row in payload["items"]):
+                          raise ValueError("comment service has not enabled replies yet")
               finally:
                   conn.close()
 
