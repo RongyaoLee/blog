@@ -13,6 +13,7 @@ function face(seed) {
   canvas.setAttribute('aria-hidden', 'true');
   const g = canvas.getContext('2d');
   const kind = seed % 8;
+  if(!g)return make('span','sj-face',['🦊','🐰','🐸','🐻','🐱','🐼','🐧','🦉'][kind]);
   let state = (seed ^ 0x6ac9956d) >>> 0;
   function pick(a) {
     state = (Math.imul(state ^ (state >>> 16), 0x45d9f3b) + 0x7491) >>> 0;
@@ -131,11 +132,25 @@ const send=form.querySelector('[type="submit"]'), more=area.querySelector('.sj-m
 const shuffle=form.querySelector('.sj-shuffle'), draft=form.elements.message;
 let seed;
 function newFace() {
-  seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+  const random=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+  // Change the animal as well as its colours on every click.
+  seed=seed===undefined ? random : (random & ~7) | ((seed%8+1+random%7)%8);
   shuffle.replaceChildren(face(seed));
 }
 newFace();
 shuffle.onclick=newFace;
+
+// Keep unfinished text in this tab only. Never replay a write after a timeout.
+const draftKey='sj:draft:'+area.dataset.topic;
+function saveDraft() {
+  try {
+    if(draft.value)sessionStorage.setItem(draftKey,draft.value);
+    else sessionStorage.removeItem(draftKey);
+  }catch{}
+}
+try{if(!draft.value)draft.value=sessionStorage.getItem(draftKey)||''}catch{}
+draft.addEventListener('input',saveDraft);
+window.addEventListener('pagehide',saveDraft);
 
 // Keep the picker local. Only the selected group creates buttons.
 const groups = {
@@ -197,6 +212,7 @@ function insertSymbol(symbol){
   closePicker();
   draft.focus({preventScroll:true});
   draft.setSelectionRange(start+symbol.length,start+symbol.length);
+  saveDraft();
 }
 function showGroup(name){
   selected=name;
@@ -257,7 +273,7 @@ async function api(url,body) {
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),10000);
   try {
-    const opt={credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal};
+    const opt={credentials:'omit',referrerPolicy:'same-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
     if(body)Object.assign(opt,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const response=await fetch(url,opt);
     const data=await response.json();
@@ -283,43 +299,48 @@ function render(item,prepend=false){
   if(prepend)list.prepend(row);else list.append(row);
 }
 
-let before=0;
+let before=0, retryRead=false;
 async function load() {
+  if(more.disabled)return;
   more.disabled=true;
+  retryRead=false;
   state.textContent='正在读取留言…';
   const url=new URL(endpoint);
   if(before)url.searchParams.set('before',before);
   try {
     const page=await api(url);
     for(const item of page.items)render(item);
-    if(page.items.length)before=page.items.at(-1).id;
+    if(page.items.length)before=page.items[page.items.length-1].id;
     state.textContent=known.size?'':'还没有留言。';
     more.hidden=!page.more;
     more.textContent='查看更多';
-  }catch{
-    state.textContent='暂时无法读取留言。';
+  }catch(err){
+    retryRead=true;
+    state.textContent=err.messageForReader||(err.name==='AbortError'?'读取留言超时，请重试。':'无法连接评论服务，请稍后重试。');
     more.textContent='重新加载';
     more.hidden=false;
   }finally{more.disabled=false}
 }
 more.onclick=load;
+window.addEventListener('online',()=>{if(retryRead)load()});
 form.addEventListener('submit',async e=>{
   e.preventDefault();
   closePicker();
   if(send.disabled)return;
   const data=Object.fromEntries(new FormData(form));
   if(!data.message.trim()){result.textContent='先写点内容吧。';draft.focus();return}
+  saveDraft();
   send.disabled=shuffle.disabled=true;
   result.textContent='正在发表…';
   try{
     const {item}=await api(endpoint,{...data,avatar:seed});
     render(item,true);
-    if(draft.value===data.message)draft.value='';
+    if(draft.value===data.message){draft.value='';saveDraft();newFace()}
     state.textContent='';
     result.textContent='已发表。';
   }catch(err){
-    result.textContent=err.messageForReader||'发表未确认，内容已保留，请刷新评论后再试。';
-    if(more.hidden){more.hidden=false;more.textContent='重新加载';before=0}
+    result.textContent=err.messageForReader||'未收到发表确认，文字已保留。请先重新加载留言，确认后再试。';
+    if(!err.messageForReader){more.hidden=false;more.textContent='重新加载';before=0;retryRead=true}
   }finally{send.disabled=shuffle.disabled=false}
 });
 form.hidden=false;
@@ -332,4 +353,3 @@ if('IntersectionObserver' in window){
   io.observe(area);
 }else load();
 })();
-

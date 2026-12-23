@@ -155,7 +155,13 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 .sj-foot{justify-content:space-between;flex-wrap:wrap;margin-top:12px;gap:10px}
 .sj-face{width:40px;height:40px;border-radius:11px;image-rendering:pixelated;display:block}
 .sj-box input,.sj-box textarea{background:transparent;border:0;font:inherit;color:inherit;min-width:0;padding:0}
-.sj-box input{width:100%;height:40px}
+.sj-shuffle{display:grid;place-items:center;flex:none;min-width:44px;min-height:44px;border-radius:12px}
+.sj-shuffle .sj-face{width:44px;height:44px}
+.sj-shuffle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.sj-identity{min-width:0;flex:1}
+.sj-identity #sj-avatar-tip{display:block;font-size:12px;line-height:1.55;margin-top:2px}
+.sj-box input{width:100%;height:25px;display:block}
+@media(max-width:680px){.sj-box input,.sj-box textarea{font-size:16px}}
 .sj-box textarea{width:100%;min-height:6em;display:block;resize:vertical;margin:14px 0;line-height:1.75}
 .sj-box :is(input,textarea):focus{outline:0}
 .sj-post,.sj-more{font-weight:550;font-size:14px;border-radius:10px;padding:0 18px;flex:none}

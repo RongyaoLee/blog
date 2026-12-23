@@ -129,8 +129,11 @@ def comments(path,root):
 <form hidden>
 <div class="sj-box">
   <div class="sj-head">
-  <button type="button" class="sj-shuffle" aria-label="随机换个头像" title="随机换个头像"></button>
+  <button type="button" class="sj-shuffle" aria-label="随机换个头像" aria-describedby="sj-avatar-tip" title="点击头像可更换"></button>
+  <div class="sj-identity">
   <input type="text" name="nickname" aria-label="昵称（选填）" placeholder="匿名访客 · 昵称选填" maxlength="20" autocomplete="off">
+  <small id="sj-avatar-tip">头像随机生成，点击头像可更换</small>
+  </div>
   </div>
   <input name="website" tabindex="-1" hidden autocomplete="off" aria-hidden="true">
   <textarea name="message" placeholder="写下你的想法…" aria-label="评论内容" required maxlength="1000" rows="3"></textarea>
@@ -301,4 +304,3 @@ for archived in (out/'old').rglob('*.html'):
         raise ValueError(f'Comment widget found in archive: {archived.relative_to(out)}')
 
 print('Generated',len(pages),'sitemap entries for',base)
-
