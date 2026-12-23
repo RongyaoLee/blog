@@ -5,17 +5,32 @@ import {DatabaseSync} from 'node:sqlite';
 import worker from './worker.mjs';
 const db=new DatabaseSync(':memory:');
 const origin='https://journal.example';
+function d1(database){
+  return {
+    prepare(sql){
+      function bind(...args){
+        return {bind,run:()=>database.prepare(sql).run(...args),
+          all:()=>({results:database.prepare(sql).all(...args)}),
+          first:()=>database.prepare(sql).get(...args)};
+      }
+      return bind();
+    },
+    async batch(stmts){
+      database.exec('BEGIN');
+      try{
+        const results=stmts.map(s=>s.all());
+        database.exec('COMMIT');
+        return results;
+      }catch(error){
+        database.exec('ROLLBACK');
+        throw error;
+      }
+    }
+  };
+}
 const env={
   SITE_ORIGIN:origin,
-  DB:{
-    prepare(sql){
-      return {run:()=>db.prepare(sql).run(),bind(...args){
-        const statement=db.prepare(sql);
-        return {all:()=>({results:statement.all(...args)}),first:()=>statement.get(...args)};
-      }};
-    },
-    async batch(stmts){return stmts.map(s=>s.run())}
-  },
+  DB:d1(db),
   POST_LIMIT:{limit:async()=>({success:true})}
 };
 const post={message:'  冬夜的烟花很好看。  ',avatar:309};
@@ -32,7 +47,7 @@ function request(body,topic='notes/reopening',opts={}){
   }
   const req=new Request(url,{method:opts.method||(body?'POST':'GET'),headers,body});
   req.cf=opts.cf||{country:'CN',regionCode:'SD',city:'example'};
-  return worker.fetch(req,opts.env||env);
+  return (opts.worker||worker).fetch(req,opts.env||env);
 }
 test('Publish and read anonymously without returning sensitive headers',async()=>{
   const first=await request(null);
@@ -189,4 +204,76 @@ test('Christmas wall returns only the newest 60 visible wishes, with valid ornam
   assert.equal(items[0].message,'祝福 61');
   assert.equal(items[1].message,'祝福 59');
   assert.equal(items.at(-1).message,'祝福 1');
+});
+
+test('Old databases retain rows and accept replies even with competing migrations',async()=>{
+  for(const race of [false,true]){
+    const old=new DatabaseSync(':memory:');
+    old.exec(`CREATE TABLE comments(id INTEGER PRIMARY KEY AUTOINCREMENT,topic TEXT NOT NULL,
+      nickname TEXT NOT NULL,message TEXT NOT NULL,avatar INTEGER NOT NULL,browser TEXT NOT NULL,
+      region TEXT NOT NULL,created INTEGER NOT NULL,hidden INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO comments VALUES(17,'notes/old','访客','旧留言',3,'','',10,0),
+        (18,'notes/old','匿名','旧隐藏留言',2,'','',11,1),
+        (19,'christmas/2026','匿名','祝福',1,'','',12,0)`);
+    const DB=d1(old);
+    const prepare=DB.prepare;
+    let attempts=0;
+    DB.prepare=sql=>{
+      if(sql.startsWith('ALTER TABLE')){
+        attempts++;
+        if(race)old.exec('ALTER TABLE comments ADD COLUMN reply_to INTEGER');
+      }
+      return prepare(sql);
+    };
+    const {default:isolated}=await import('./worker.mjs?migration='+race);
+    const opts={worker:isolated,env:{...env,DB}};
+    const {items}=await (await request(null,'notes/old',opts)).json();
+    assert.deepEqual(items,[{id:17,nickname:'访客',message:'旧留言',avatar:3,browser:'',region:'',created:10,reply:null}]);
+    assert.equal(old.prepare('SELECT count(*) AS n FROM comments WHERE reply_to IS NULL').get().n,3);
+    const saved=await request({message:'新回复',replyTo:17},'notes/old',opts);
+    assert.equal(saved.status,201);
+    assert.equal((await saved.json()).item.id,20);
+    assert.equal(old.prepare('SELECT reply_to FROM comments WHERE id=20').get().reply_to,17);
+    assert.equal(attempts,1);
+    old.close();
+  }
+});
+
+test('Replies quote one level only and disappear from quotes on moderation or deletion',async()=>{
+  const topic='notes/replies';
+  async function publish(data){
+    const saved=await request(data,topic);
+    assert.equal(saved.status,201);
+    return (await saved.json()).item;
+  }
+  const parent=await publish({nickname:'原作者',message:'🎄'.repeat(101),replyTo:null});
+  assert.equal(parent.reply,null);
+  const child=await publish({message:'同意',replyTo:parent.id,reply:{nickname:'假名'}});
+  assert.deepEqual(child.reply,{id:parent.id,nickname:parent.nickname,message:'🎄'.repeat(100)});
+  const nested=await publish({message:'谢谢',replyTo:child.id});
+  assert.deepEqual(nested.reply,{id:child.id,nickname:'匿名访客',message:'同意'});
+  const read=async()=> (await (await request(null,topic)).json()).items;
+  assert.deepEqual(await read(),[nested,child,parent]);
+  assert.equal((await request({message:'同意',replyTo:parent.id},topic)).status,409);
+  db.prepare('UPDATE comments SET hidden=1 WHERE id=?').run(parent.id);
+  assert.deepEqual(await read(),[nested,{...child,reply:{id:parent.id}}]);
+  assert.equal((await request({message:'不同意',replyTo:parent.id},topic)).status,400);
+  db.prepare('DELETE FROM comments WHERE id=?').run(child.id);
+  assert.deepEqual(await read(),[{...nested,reply:{id:child.id}}]);
+});
+
+test('Reject invalid, missing, foreign and wish targets without inserting a row',async()=>{
+  const topic='notes/target';
+  const {item}=await (await request({message:'另一篇'},'notes/other')).json();
+  const {item:w}=await (await request({message:'节日问候'},wall)).json();
+  const count=()=>db.prepare('SELECT count(*) AS n FROM comments').get().n;
+  const before=count();
+  for(const replyTo of [0,-1,'1',false,{},[],1.5,2**53,999999,item.id,w.id]){
+    const r=await request({message:'测试回复',replyTo},topic);
+    assert.equal(r.status,400);
+    assert.deepEqual(await r.json(),{error:'无法回复这条留言，请刷新后重试。'});
+  }
+  for(const replyTo of [null,item.id,w.id])
+    assert.equal((await request({message:'祝福回复',replyTo},wall)).status,400);
+  assert.equal(count(),before);
 });

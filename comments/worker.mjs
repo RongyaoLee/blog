@@ -47,16 +47,40 @@ const schema=[
     browser TEXT NOT NULL,
     region TEXT NOT NULL,
     created INTEGER NOT NULL,
-    hidden INTEGER NOT NULL DEFAULT 0
+    hidden INTEGER NOT NULL DEFAULT 0,
+    reply_to INTEGER
   )`,
   'CREATE INDEX IF NOT EXISTS thread ON comments(topic,hidden,id DESC)'
 ];
 let ready;
+async function ensureSchema(db) {
+  await db.batch(schema.map(sql=>db.prepare(sql)));
+  async function hasReplyColumn(){
+    const {results}=await db.prepare('PRAGMA table_info(comments)').all();
+    return results.some(column=>column.name==='reply_to');
+  }
+  if(await hasReplyColumn())return;
+  try{
+    await db.prepare('ALTER TABLE comments ADD COLUMN reply_to INTEGER').run();
+  }catch(err){
+    // Another isolate can complete this migration after the first check.
+    if(!await hasReplyColumn())throw err;
+  }
+}
 async function initialize(db) {
-  if(!ready)ready=db.batch(schema.map(sql=>db.prepare(sql))).catch(err=>{ready=undefined;throw err});
+  if(!ready)ready=ensureSchema(db).catch(err=>{ready=undefined;throw err});
   await ready;
 }
 const columns='id,nickname,message,avatar,browser,region,created';
+const pageSQL=`SELECT c.${columns.split(',').join(',c.')},c.reply_to,
+  p.nickname AS parent_name,substr(p.message,1,100) AS parent_message
+  FROM comments c LEFT JOIN comments p ON p.id=c.reply_to AND p.topic=c.topic AND p.hidden=0
+  WHERE c.topic=? AND c.hidden=0 AND c.id<? ORDER BY c.id DESC LIMIT 21`;
+function withReply({reply_to,parent_name,parent_message,...item}){
+  item.reply=reply_to===null?null:parent_name===null?{id:reply_to}:
+    {id:reply_to,nickname:parent_name,message:parent_message};
+  return item;
+}
 const wishColumns='id,message,nickname,created,avatar';
 const graphemes=new Intl.Segmenter('zh',{granularity:'grapheme'});
 function validateWish(data,nickname,message) {
@@ -128,10 +152,8 @@ export default {
         const before=Number(url.searchParams.get('before')??Number.MAX_SAFE_INTEGER);
         if(!Number.isSafeInteger(before)||before<1)return error('页码无效。');
         await initialize(env.DB);
-        const {results}=await env.DB.prepare(
-          'SELECT '+columns+' FROM comments WHERE topic=? AND hidden=0 AND id<? ORDER BY id DESC LIMIT 21'
-        ).bind(topic,before).all();
-        return send({items:results.slice(0,20),more:results.length>20});
+        const {results}=await env.DB.prepare(pageSQL).bind(topic,before).all();
+        return send({items:results.slice(0,20).map(withReply),more:results.length>20});
       }
       if(req.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return error('请求格式无效。',415);
       const length=req.headers.get('Content-Length');
@@ -145,6 +167,10 @@ export default {
       let data;
       try{data=JSON.parse(body)}catch{return error('请求正文必须是有效的 JSON。')}
       if(!data||data.website)return error('请检查留言内容。');
+      if(wish && Object.hasOwn(data,'replyTo'))return error('祝福墙不支持回复。');
+      const replyTo=data.replyTo??null;
+      const invalidReply=()=>error('无法回复这条留言，请刷新后重试。');
+      if(replyTo!==null && (!Number.isSafeInteger(replyTo)||replyTo<1))return invalidReply();
       const nickname=clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
       const message=clean(data.message);
       if(wish) {
@@ -158,12 +184,25 @@ export default {
         ?data.avatar:crypto.getRandomValues(new Uint32Array(1))[0]%avatarCount;
       const now=Date.now();
       await initialize(env.DB);
-      const item=await env.DB.prepare(
-        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created) '+
-        'SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS '+
+      const target=' FROM comments WHERE id=? AND topic=? AND hidden=0';
+      const insert=env.DB.prepare(
+        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created,reply_to) '+
+        'SELECT ?,?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS (SELECT 1'+target+')) AND NOT EXISTS '+
         '(SELECT id FROM comments WHERE topic=? AND message=? AND created>? LIMIT 1) RETURNING '+(wish?wishColumns:columns)
       ).bind(topic,nickname,message,avatar,wish?'':browser(req.headers.get('User-Agent')||''),wish?'':region(req.cf),now,
-        topic,message,now-60000).first();
+        replyTo,replyTo,replyTo,topic,topic,message,now-60000);
+      // A D1 batch keeps the visible quote and the conditional write in one transaction.
+      let item;
+      if(replyTo!==null){
+        const quote=env.DB.prepare('SELECT id,nickname,substr(message,1,100) AS message'+target).bind(replyTo,topic);
+        const [parent,created]=await env.DB.batch([quote,insert]);
+        if(!parent.results.length)return invalidReply();
+        item=created.results[0];
+        if(item)item.reply=parent.results[0];
+      }else{
+        item=await insert.first();
+        if(item&&!wish)item.reply=null;
+      }
       return item?send({item},201):error('这条留言刚刚已经发表。',409);
     }catch{
       return error('评论服务暂时不可用，请稍后重试。',503);
