@@ -105,6 +105,13 @@ def relocate(text, root):
 
 def clean_script(match):
     script = match[0]
+    if re.search(r'katex\.min\.js|auto-render\.min\.js|renderMathInElement|dist/app\.js|fuse\.min\.js', script, re.I):
+        return ''
+    if 'pangu.spacingPage()' in script:
+        src = re.search(r"""['"]([^'"]*/lib/pangu\.min\.js)['"]""", script)
+        if src:
+            return (f'<script defer src="{src[1]}"></script>'
+                    '<script>document.addEventListener("DOMContentLoaded",()=>window.pangu?.spacingPage());</script>')
     if re.search(r'gtag\(|google-analytics|googletagmanager|@waline|hm\.baidu|ai8\.top|files/jump\.js', script, re.I):
         return ''
     if re.search(r'''<script\b[^>]*\bsrc\s*=\s*["'](?:https?:)?//''', script, re.I):
@@ -139,6 +146,8 @@ font:14px/2 system-ui;color:#eee;background:#0009;padding:4px 12px;border-radius
 
 def theme_page(text, path, root, home):
     text = re.sub(r'<hr\s*/>\s*<head>\s*<link\s+rel="stylesheet"\s+href="https://unpkg.com/@waline/.*?</body>\s*<hr\s*/>', '', text, flags=re.S)
+    # No formulas in this fixed snapshot. Its local search also replaces Fuse.
+    text = re.sub(r'<link\b[^>]*katex\.min\.css[^>]*>', '', text, flags=re.I)
     text = SCRIPT.sub(clean_script, text)
     text = text.replace('href="img/favicon-32x32.png"', f'href="{root}img/favicon-32x32.png"')
     text = text.replace(f'href="{root}" title="芽 page"', f'href="{home}" title="芽 page"')
@@ -149,9 +158,7 @@ def theme_page(text, path, root, home):
     text = text.replace(':fa-weixin:', '').replace(':fa-qq:', '')
     # Keep the original link if Zhihu no longer permits image embedding.
     text = re.sub(r'<img src="(https://pic\d+\.zhimg\.com/[^"]+)" alt="">',
-                  r'''<img src="\1" alt="原文插图" referrerpolicy="no-referrer"
-style="display:none;max-width:100%" onload="this.style.display='block';this.nextElementSibling.hidden=true"
-onerror="this.style.display='none'"><small>查看原文插图 ↗</small>''', text)
+                  r'''<img src="\1" alt="查看原文插图 ↗" loading="lazy" decoding="async" referrerpolicy="no-referrer" style="max-width:100%">''', text)
     text = re.sub(r'''<a\b[^>]+href=['"][^'"]+/tags/(?:html|css|markdown|themes)/?['"][^>]*>([^<]*)</a>''',
                   r'<span>\1</span>', text)
     if path == 'archives/index.html':
@@ -191,7 +198,7 @@ def build_archive(src: Path, out: Path, base: str):
         name = rel.as_posix()
         if file.is_symlink() or not file.is_file() or any(p.startswith('.') for p in rel.parts):
             continue
-        if name in ('CNAME', 'README.md', 'files/jump.js'):
+        if name in ('CNAME', 'README.md', 'files/jump.js', 'dist/app.js', 'lib/fuse.min.js'):
             continue
         target = cache / rel
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -32,8 +32,9 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           python3 -m venv "$RUNNER_TEMP/blog"
-          "$RUNNER_TEMP/blog/bin/pip" install markdown-it-py==4.0.0
+          "$RUNNER_TEMP/blog/bin/pip" install markdown-it-py==4.0.0 'fonttools>=4.60.2,<5' 'brotli>=1.2,<2' tinycss2==1.4.0
           "$RUNNER_TEMP/blog/bin/python" build.py _original public "$SITE_URL"
+          "$RUNNER_TEMP/blog/bin/python" trim-archive.py public
           test -s public/index.html
           test -s public/old/dist/app.css
           test -s public/old/index.html
@@ -59,13 +60,16 @@ jobs:
               "https://$host/" || echo "::warning::HTTPS not ready on $host"
             curl -sS --max-time 10 -o /dev/null -w "$host HTTP=%{http_code} redirect=%{redirect_url}\n" "http://$host/" || true
           done
-          # Compare only a known public asset, even while the certificate is pending.
-          icon=$(cd public && ls favicon-*.png)
-          for scheme in https http; do
-            if curl -fsS --max-time 15 "$scheme://shuijing.win/$icon" -o "$RUNNER_TEMP/tab-icon.png" &&
-               cmp -s "public/$icon" "$RUNNER_TEMP/tab-icon.png"; then
-              echo "Published avatar icon verified over $scheme"
-              exit 0
+          # Never follow an off-site redirect. Check the bytes served to mobile clients.
+          ua="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
+          for page in index.html old/index.html public/favicon-*.png public/avatar-*.webp public/journal-*.js public/pixels-*.js old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
+            file=${page#public/}
+            url="https://shuijing.win/${file%index.html}"
+            if curl --compressed -sSf -A "$ua" --proto '=https' --max-time 20 -o "$RUNNER_TEMP/served" \
+              -w "Mobile $file %{http_code} (%{size_download} bytes)\n" "$url?revision=$GITHUB_SHA" &&
+              cmp -s "public/$file" "$RUNNER_TEMP/served"; then
+              echo "Matched $file"
+            else
+              echo "::warning::Check live response for $file"
             fi
           done
-          echo "::warning::The live favicon does not yet match the deployment"

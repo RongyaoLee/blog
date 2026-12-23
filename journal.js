@@ -28,12 +28,16 @@
     });
   }
   const dialog = $('#search'), input = $('#query'), hits = $('.hits');
-  const entries = window.journalData || [];
+  const indexUrl = document.currentScript.dataset.index;
+  const hint = $('.hint');
+  let loading = false;
   const clean = s => s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
   function results() {
+    const entries = window.journalData;
+    if (!Array.isArray(entries)) return;
     const term=clean(input.value);
     const matches=entries.filter(p => !term || clean(p.title+p.cat+p.date+p.text).includes(term));
-    $('.hint').textContent=term ? (matches.length ? '找到 '+matches.length+' 条结果' : '没有找到相关文章，试试别的词。') : '文章与旧站存档';
+    hint.textContent=term ? (matches.length ? '找到 '+matches.length+' 条结果' : '没有找到相关文章，试试别的词。') : '文章与旧站存档';
     hits.replaceChildren(...matches.map(p => {
       const a=document.createElement('a'), tag=document.createElement('small');
       a.href=document.body.dataset.root+p.url;
@@ -44,11 +48,33 @@
     }));
     hits.scrollTop=0;
   }
+  function loadIndex() {
+    if (Array.isArray(window.journalData)) return results();
+    if (loading) return;
+    loading = true;
+    hint.textContent = '正在加载文章索引…';
+    hits.replaceChildren();
+    const script = document.createElement('script');
+    script.src = indexUrl;
+    script.onload = script.onerror = () => {
+      script.remove();
+      loading = false;
+      if (!dialog.open) return;
+      if (Array.isArray(window.journalData)) return results();
+      hint.textContent = '文章索引加载失败。';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = '重新加载';
+      retry.onclick = () => { input.focus(); loadIndex(); };
+      hits.replaceChildren(retry);
+    };
+    document.head.append(script);
+  }
   const open=()=>{
     input.value='';
-    results();
     dialog.showModal();
     input.focus();
+    loadIndex();
   };
   $('#find').onclick=open;
   $('#close').onclick=()=>dialog.close();

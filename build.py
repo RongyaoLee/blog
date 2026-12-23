@@ -1,6 +1,6 @@
 """Build with python build.py /path/to/original-master /path/to/public [base-url]."""
 import datetime as dt
-import os, zlib
+import os, zlib, base64, hashlib
 import json, re, sys, shutil
 from html import escape as esc
 from pathlib import Path
@@ -51,7 +51,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','journal.js','avatar.png','favicon.png','favicon.ico','comments.js','pixels.js']:
+for file in ['style.css','journal.js','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','pixels.js']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 put('.nojekyll','')
@@ -92,7 +92,9 @@ def versioned(filename):
     shutil.copyfile(file, out/target)
     return target
 
-sheet, journal, index_script, thread_script, avatar = map(versioned, ['style.css','journal.js','search.js','comments.js','avatar.png'])
+journal, index_script, thread_script, avatar, touch = map(versioned, ['journal.js','search.js','comments.js','avatar.webp','touch.png'])
+# Inline the small stylesheet so a slow round trip never blocks first paint.
+critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('" + prefix + "old/")
 pixels = versioned('pixels.js')
 # Use the deployment owner so a username change also updates the profile link.
 owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
@@ -164,13 +166,13 @@ def page(path, heading, body, desc=description,tab=None):
 <link rel="canonical" href="{esc(base)}/{quote(path)}">
 <link rel="alternate" type="application/rss+xml" title="{name}" href="{root}index.xml">
 <script>try{{const t=localStorage.getItem('sj-theme');if(t)document.documentElement.dataset.mode=t}}catch{{}}</script>
-<link rel="stylesheet" href="{root}{sheet}">
-<script defer src="{root}{index_script}"></script><script defer src="{root}{journal}"></script>
+<style>{critical_css}</style>
+<script defer src="{root}{journal}" data-index="{root}{index_script}"></script>
 </head><body data-root="{root}">
 <a href="#main" class="skip">跳到正文</a>
 <div class="layout">
 <header class="profile">
-<a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="128" height="128" alt="Shuijing" src="{root}{avatar}"></span>
+<a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="132" height="132" fetchpriority="high" decoding="async" alt="Shuijing" src="{root}{avatar}"></span>
 <span>Shuijing<small>水镜手记</small></span></a>
 <p>你好，我是水镜。写写随笔，整理资料，偶尔做点网页小玩意。</p>
 <div class="socials"><a href="{profile}" aria-label="Shuijing 的 GitHub 主页" title="GitHub" target="_blank" rel="noopener noreferrer">{icon("github")}</a></div>
@@ -245,12 +247,31 @@ build_archive(legacy, out, base)
 favicon = versioned('favicon.png')
 icon_links = (
     f'<link rel="icon" type="image/png" sizes="64x64" href="{prefix}{favicon}">\n'
-    f'<link rel="apple-touch-icon" href="{prefix}{avatar}">'
+    f'<link rel="apple-touch-icon" href="{prefix}{touch}">'
 )
 old_icons = re.compile(
     r"""<link\b(?=[^>]*\brel\s*=\s*["'](?:shortcut\s+icon|icon|apple-touch-icon(?:-precomposed)?|mask-icon)["'])[^>]*>""",
     re.I,
 )
+# The static templates use a few inline scripts. Authorize their exact bytes,
+# never arbitrary inline handlers. Embedded frames and external scripts are off.
+def policy(html):
+    allowed = {"'self'"}
+    for attrs, body in re.findall(r'<script\b([^>]*)>(.*?)</script>', html, re.I | re.S):
+        if re.search(r'\bsrc\s*=', attrs, re.I):
+            if re.search(r"""src\s*=\s*['"]?(?:https?:)?//""", attrs, re.I):
+                raise ValueError('Off-site script in generated HTML')
+            continue
+        digest = hashlib.sha256(body.encode('utf-8')).digest()
+        allowed.add("'sha256-" + base64.b64encode(digest).decode('ascii') + "'")
+    directives = [
+        "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-src 'none'",
+        "form-action 'self'", "script-src " + ' '.join(sorted(allowed)),
+        "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https://*.zhimg.com",
+        "connect-src 'self'" + (' ' + api if api else ''),
+    ]
+    return '<meta http-equiv="Content-Security-Policy" content="' + '; '.join(directives) + '">'
+
 documents = 0
 for document in out.rglob('*.html'):
     html = old_icons.sub('', document.read_text('utf-8'))
@@ -259,7 +280,7 @@ for document in out.rglob('*.html'):
     if start is None:
         continue
     at = start.start() if start.group().lower().startswith('<title') else start.end()
-    html = html[:at] + '\n' + icon_links + '\n' + html[at:]
+    html = html[:at] + '\n' + policy(html) + '\n' + icon_links + '\n' + html[at:]
     document.write_text(html, encoding='utf-8')
     documents += 1
 for path in ['index.html', 'old/index.html', '404.html', 'fireworks.html']:
