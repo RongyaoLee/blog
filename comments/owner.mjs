@@ -41,13 +41,14 @@ export async function isOwner(request, env) {
 
 async function github(url, fields, token) {
   const headers = {Accept:'application/json', 'User-Agent':'shuijing-owner'};
+  if (fields) headers['Content-Type']='application/x-www-form-urlencoded';
   if (token) headers.Authorization = 'Bearer '+token;
   const response = await fetch(url, {
     method:fields ? 'POST' : 'GET', headers, redirect:'error',
     body:fields ? new URLSearchParams(fields) : undefined,
     signal:AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error('GitHub unavailable');
+  if (!response.ok) throw Object.assign(new Error('GitHub unavailable'),{httpStatus:response.status});
   return response.json();
 }
 
@@ -55,7 +56,13 @@ async function start(request, env) {
   const key = 'owner:start:'+(request.headers.get('CF-Connecting-IP') || 'unknown');
   if (!(await env.POST_LIMIT.limit({key})).success) return error('登录请求过多，请稍后再试。',429);
   const {DB:db, GITHUB_CLIENT_ID:app} = env;
-  const data = await github('https://github.com/login/device/code', {client_id:app});
+  let data;
+  try {
+    data=await github('https://github.com/login/device/code',{client_id:app});
+  } catch(e) {
+    const reason=e.httpStatus ? 'HTTP '+e.httpStatus : e.name==='SyntaxError' ? '响应格式异常' : '网络异常';
+    return error('GitHub 暂时无法签发设备码（'+reason+'），请稍后再试。',502);
+  }
   if (!data.device_code || !data.user_code || !(Number.isSafeInteger(data.expires_in) && data.expires_in > 0)
       || !(Number.isSafeInteger(data.interval) && data.interval > 0)) {
     return error('无法获取 GitHub 授权码。',502);
@@ -63,13 +70,13 @@ async function start(request, env) {
   const challenge = random(), hash = await digest(challenge);
   const interval = data.interval, expiresIn = Math.min(900,data.expires_in);
   const now = Date.now();
-  await initialize(db);
-  await db.batch([
+  try{await initialize(db)}catch{return error('站主登录表初始化失败。',503)}
+  try{await db.batch([
     db.prepare('DELETE FROM owner_devices WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM owner_sessions WHERE expires<=?').bind(now),
     db.prepare('INSERT INTO owner_devices(hash,app,device,expires,next_poll,delay) VALUES(?,?,?,?,?,?)')
       .bind(hash,app,data.device_code,now+1000*expiresIn,now+1000*interval,interval)
-  ]);
+  ])}catch{return error('暂时无法保存登录请求。',503)}
   return json({userCode:data.user_code, challenge, interval, expiresIn});
 }
 
