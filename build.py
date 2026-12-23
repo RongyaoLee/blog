@@ -192,10 +192,7 @@ def page(path, heading, body, desc=description,tab=None):
 <button type="button" id="mode" aria-label="切换明暗主题">{icon('moon')}{icon('sun')}<span>切换主题</span></button></div>
 </header>
 <div class="center"><main id="main">{body}</main>
-<footer>
-<div class="credits"><span>© 2022–{max(p['date'][:4] for p in posts)} Shuijing</span><a href="{root}index.xml" aria-label="RSS 订阅">{icon("rss")}RSS</a></div>
-<div class="attribution"><span>由<span class="engine">GPT6.3Astra</span>强力驱动</span><span>原创文章采用 <a rel="license noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans" target="_blank" title="知识共享署名—相同方式共享 4.0 国际许可协议">CC BY-SA 4.0</a></span></div>
-</footer></div>
+<footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <a href="{root}index.xml">RSS</a></footer></div>
 </div>
 {animations}
 <dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章和旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">{icon('close')}</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>

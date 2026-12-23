@@ -43,7 +43,7 @@
 
 旧博客只读，保留文章与原有排版。[首页留言板](https://shuijing.win/#comments)和每篇新文章的评论相互独立。匿名留言不需要登录，昵称选填，打开评论区时头像随机生成，点头像会随机更换，点「选头像」可以指定一张。可选 8 种小动物和 16 张静态像素人物。人物图集 `portraits.webp` 由 4 行 4 列组成，按行编号，更新时请保持原顺序。每次发表成功后，下一条评论会分配一个新头像。未发出的正文暂存在当前标签页的会话存储中，成功后清空，断线时不会自动重发。「表情」可在光标处插入 Emoji、符号和颜文字，最近使用的选择只保存在当前浏览器。留言公开显示浏览器主版本和 IP 属地。数据库不保存 IP、完整浏览器标识或邮箱。
 
-[评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。在 Cloudflare 的构建设置中配置加密变量 `D1_ID`，构建命令为 `node bind.mjs`，部署命令为 `npx wrangler deploy`。第一次读取时自动建表。先验证服务，再将服务的 HTTPS 来源写入仓库根目录 `comments-api.txt`，末尾不加斜杠。留空会隐藏整个表单，不会删除历史留言。
+[评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。在 Cloudflare 的构建设置中配置加密变量 `D1_ID`，构建命令为 `node bind.mjs`，部署命令为 `npx wrangler deploy`。第一次读取时自动建表。`comments-edge` 是 Cloudflare Pages 的备用入口，它通过服务绑定调用同一个 Worker，不保留另一份评论。验证服务后，将入口的 HTTPS 来源写入仓库根目录 `comments-api.txt`，末尾不加斜杠。留空会隐藏整个表单，不会删除历史留言。
 
 评论按文章路径区分。更换域名时也要更新允许的 `SITE_ORIGIN`。管理员可在 D1 的 `comments` 表中将指定记录的 `hidden` 设为 1 来隐藏留言。在 Node 22.13 或更新版本中执行 `node comments/test.mjs` 和 `node comments/ui.test.cjs` 可运行本地测试。
 
@@ -55,4 +55,4 @@
 - [发布流程](./.github/workflows/pages.yml) 只部署生成的静态文件。「唯我学社」原页面没有填写日期，按最早可查的页面提交记录 `0bd76655` 显示为 2023 年 1 月 18 日。旧站原始版本保留在 `master`，日常发文只需编辑 `main`。
 - 修改自定义域名后，手动运行一次 **Actions → Publish Shuijing → Run workflow**，让页面路径和订阅链接同步更新。
 
-除另有标注外，新旧站的原创文章采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans) 许可。转载、评论、角色形象、字体和其他第三方内容的权利归各自权利人所有。
+旧站的原创内容沿用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans) 许可。转载文章、字体和第三方资源的权利归原作者所有。

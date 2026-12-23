@@ -5,8 +5,13 @@ export default {
     const url = new URL(request.url);
     if (!hosts.has(url.hostname) || url.protocol !== 'https:') return new Response(null,{status:404});
     if (url.pathname === '/health' && request.method === 'GET') {
-      const bound=!!env.COMMENTS;
-      return Response.json({ready:bound},{status:bound?200:503,headers:{'Cache-Control':'no-store'}});
+      // Measure an actual database read without exposing any visitor content.
+      let ready=false;
+      try {
+        const res=await env.COMMENTS.fetch(new Request('https://shuijing.win/api/comments?topic=notes/guestbook'));
+        ready=res.ok && Array.isArray((await res.json()).items);
+      }catch{}
+      return Response.json({ready},{status:ready?200:503,headers:{'Cache-Control':'no-store'}});
     }
     if (url.pathname !== '/comments') return new Response(null,{status:404});
     if (request.headers.get('Origin') !== 'https://shuijing.win') return new Response(null,{status:403});

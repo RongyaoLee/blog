@@ -76,13 +76,7 @@ nav .i-out{width:14px;margin-left:-10px}
 .classic+.classic{border-top:1px solid var(--line)}
 .classic time,.classic>.i{font-size:13px;font-variant-numeric:tabular-nums;color:var(--soft)}
 .classic>.i{width:17px}
-footer{font-size:13px;color:var(--soft);margin:30px 0 0;line-height:1.85}
-footer .credits,footer .attribution{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;column-gap:16px}
-footer .credits a{display:inline-flex;align-items:center;gap:5px}
-footer .i-rss{width:14px;height:14px}
-footer .engine{margin-inline:.3em}
-footer .attribution a{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 38%,transparent);text-underline-offset:3px}
-@media(max-width:480px){footer{font-size:12px}footer .attribution{align-items:flex-start;flex-direction:column}}
+footer{font-size:13px;color:var(--soft);margin:28px 0 0;display:flex;justify-content:space-between}
 .reading,.sub{padding:clamp(24px,4vw,44px);margin:0;overflow-wrap:anywhere}
 h1{font-size:clamp(26px,3vw,35px);line-height:1.4}
 .return,.oldline{gap:8px;font-size:14px;color:var(--soft)}.return svg{width:16px}
