@@ -1,4 +1,5 @@
 // GitHub Pages serves the journal. Only this Worker writes to D1.
+import {handleOwner,isOwner} from './owner.mjs';
 const provinces = {
   AH:'安徽',BJ:'北京',CQ:'重庆',FJ:'福建',GD:'广东',GS:'甘肃',GX:'广西',
   GZ:'贵州',HA:'河南',HB:'湖北',HE:'河北',HI:'海南',HK:'香港',HL:'黑龙江',
@@ -48,38 +49,50 @@ const schema=[
     region TEXT NOT NULL,
     created INTEGER NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0,
-    reply_to INTEGER
+    reply_to INTEGER,
+    is_owner INTEGER
   )`,
   'CREATE INDEX IF NOT EXISTS thread ON comments(topic,hidden,id DESC)'
 ];
 let ready;
 async function ensureSchema(db) {
   await db.batch(schema.map(sql=>db.prepare(sql)));
-  async function hasReplyColumn(){
+  async function columnNames(){
     const {results}=await db.prepare('PRAGMA table_info(comments)').all();
-    return results.some(column=>column.name==='reply_to');
+    return new Set(results.map(column=>column.name));
   }
-  if(await hasReplyColumn())return;
-  try{
-    await db.prepare('ALTER TABLE comments ADD COLUMN reply_to INTEGER').run();
-  }catch(err){
-    // Another isolate can complete this migration after the first check.
-    if(!await hasReplyColumn())throw err;
+  let names=await columnNames();
+  for(const column of ['reply_to','is_owner']){
+    if(names.has(column))continue;
+    try{
+      await db.prepare('ALTER TABLE comments ADD COLUMN '+column+' INTEGER').run();
+    }catch(err){
+      // Another isolate can complete this migration after the first check.
+      names=await columnNames();
+      if(!names.has(column))throw err;
+    }
   }
 }
 async function initialize(db) {
   if(!ready)ready=ensureSchema(db).catch(err=>{ready=undefined;throw err});
   await ready;
 }
-const columns='id,nickname,message,avatar,browser,region,created';
+const columns='id,nickname,message,avatar,browser,region,created,is_owner';
 const pageSQL=`SELECT c.${columns.split(',').join(',c.')},c.reply_to,
-  p.nickname AS parent_name,substr(p.message,1,100) AS parent_message
+  p.nickname AS parent_name,substr(p.message,1,100) AS parent_message,p.is_owner AS parent_owner
   FROM comments c LEFT JOIN comments p ON p.id=c.reply_to AND p.topic=c.topic AND p.hidden=0
   WHERE c.topic=? AND c.hidden=0 AND c.id<? ORDER BY c.id DESC LIMIT 21`;
-function withReply({reply_to,parent_name,parent_message,...item}){
+function publicComment({is_owner,...item}){
+  return {...item,isOwner:is_owner===1};
+}
+function withReply({reply_to,parent_name,parent_message,parent_owner,...item}){
   item.reply=reply_to===null?null:parent_name===null?{id:reply_to}:
-    {id:reply_to,nickname:parent_name,message:parent_message};
-  return item;
+    {id:reply_to,nickname:parent_name,message:parent_message,isOwner:parent_owner===1};
+  return publicComment(item);
+}
+function reservedName(name){
+  const key=name.normalize('NFKD').replace(/[\p{Default_Ignorable_Code_Point}\p{M}\p{Cf}\p{P}\p{S}\s]/gu,'');
+  return /^(?:shuijing|水镜|水鏡|站长|站長|站主|博主|管理员|管理員|admin|owner)+$/iu.test(key);
 }
 const wishColumns='id,message,nickname,created,avatar';
 const graphemes=new Intl.Segmenter('zh',{granularity:'grapheme'});
@@ -128,7 +141,7 @@ export default {
     const headers={
       'Vary':'Origin, Sec-Fetch-Site',
       'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers':'Content-Type',
+      'Access-Control-Allow-Headers':'Content-Type, Authorization',
       'Access-Control-Max-Age':'600','Cache-Control':'no-store',
       'X-Content-Type-Options':'nosniff'
     };
@@ -139,7 +152,13 @@ export default {
     if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
     const topic=url.searchParams.get('topic')||'';
     const wish=topic==='christmas/2026';
-    if(!wish && !/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
+    const action=url.searchParams.get('owner');
+    const moderate=url.searchParams.get('moderate');
+    if((action!==null || moderate!==null) && req.method!=='POST')return error('方法不支持。',405);
+    if(moderate!==null && (action!==null || wish || !['delete','restore'].includes(moderate) ||
+      url.searchParams.getAll('moderate').length!==1 || url.searchParams.getAll('topic').length!==1))
+      return error('无效的管理操作。');
+    if(action===null && !wish && !/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
     try {
       if(req.method==='GET') {
         if(wish) {
@@ -159,51 +178,74 @@ export default {
       const length=req.headers.get('Content-Length');
       if(length!==null && !/^\d+$/.test(length))return error('请求长度无效。');
       if(Number(length)>maxBytes)return error('请求正文不能超过 8192 字节。',413);
+      if(action!==null){
+        if(wish || !['start','poll','status','logout'].includes(action))return error('无效的登录操作。');
+        const result=await handleOwner(req,env,action);
+        if(!result)return error('无效的登录操作。');
+        const response=new Response(result.body,result);
+        for(const [key,value] of Object.entries(headers))response.headers.set(key,value);
+        return response;
+      }
+      let owner=false;
+      if(moderate!==null || req.headers.has('Authorization')){
+        if(wish)return error('祝福墙不支持站主身份。');
+        owner=await isOwner(req,env)===true;
+        if(!owner)return error('站主登录已失效，请重新登录。',401);
+      }
       // The platform holds a temporary rate-limit counter. No IP column or IP lookup API.
       const key=req.headers.get('CF-Connecting-IP')||'unknown';
-      if(!(await env.POST_LIMIT.limit({key})).success)return error('留言太快了，请稍后再试。',429);
+      if(moderate===null && !(await env.POST_LIMIT.limit({key})).success)return error('留言太快了，请稍后再试。',429);
       const body=await readBody(req.body);
       if(body===null)return error('请求正文不能超过 8192 字节。',413);
       let data;
       try{data=JSON.parse(body)}catch{return error('请求正文必须是有效的 JSON。')}
+      if(moderate!==null){
+        if(!Number.isSafeInteger(data?.id) || data.id<1 || Object.keys(data).length!==1)
+          return error('留言编号无效。');
+        await initialize(env.DB);
+        const updated=await env.DB.prepare(
+          'UPDATE comments SET hidden=? WHERE id=? AND topic=? RETURNING id'
+        ).bind(moderate==='delete'?1:0,data.id,topic).first();
+        return updated?send({ok:true}):error('未找到这条留言。',404);
+      }
       if(!data||data.website)return error('请检查留言内容。');
       if(wish && Object.hasOwn(data,'replyTo'))return error('祝福墙不支持回复。');
       const replyTo=data.replyTo??null;
       const invalidReply=()=>error('无法回复这条留言，请刷新后重试。');
       if(replyTo!==null && (!Number.isSafeInteger(replyTo)||replyTo<1))return invalidReply();
-      const nickname=clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
+      const nickname=owner?'shuijing':clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
       const message=clean(data.message);
       if(wish) {
         const issue=validateWish(data,nickname,message);
         if(issue)return error(issue);
       }else if(nickname.length>20||!message||message.length>1000)return error('昵称限 20 字，留言限 1 到 1000 字。');
-      if(/^(?:shuijing|水镜|站长|博主|管理员|admin)(?:[\s✓✔☑️]*)$/iu.test(nickname.normalize('NFKC')))return error('请换一个昵称。');
+      if(!owner && reservedName(nickname))return error('请换一个昵称。');
       if((message.match(/https?:\/\//ig)||[]).length>3)return error('请减少留言中的链接。');
       const avatarCount=wish?6:2147483648;
-      const avatar=Number.isInteger(data.avatar)&&data.avatar>=0&&data.avatar<avatarCount
+      const avatar=owner?0:Number.isInteger(data.avatar)&&data.avatar>=0&&data.avatar<avatarCount
         ?data.avatar:crypto.getRandomValues(new Uint32Array(1))[0]%avatarCount;
       const now=Date.now();
       await initialize(env.DB);
       const target=' FROM comments WHERE id=? AND topic=? AND hidden=0';
       const insert=env.DB.prepare(
-        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created,reply_to) '+
-        'SELECT ?,?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS (SELECT 1'+target+')) AND NOT EXISTS '+
+        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created,reply_to,is_owner) '+
+        'SELECT ?,?,?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS (SELECT 1'+target+')) AND NOT EXISTS '+
         '(SELECT id FROM comments WHERE topic=? AND message=? AND created>? LIMIT 1) RETURNING '+(wish?wishColumns:columns)
       ).bind(topic,nickname,message,avatar,wish?'':browser(req.headers.get('User-Agent')||''),wish?'':region(req.cf),now,
-        replyTo,replyTo,replyTo,topic,topic,message,now-60000);
+        replyTo,owner?1:0,replyTo,replyTo,topic,topic,message,now-60000);
       // A D1 batch keeps the visible quote and the conditional write in one transaction.
       let item;
       if(replyTo!==null){
-        const quote=env.DB.prepare('SELECT id,nickname,substr(message,1,100) AS message'+target).bind(replyTo,topic);
+        const quote=env.DB.prepare('SELECT id,nickname,substr(message,1,100) AS message,is_owner'+target).bind(replyTo,topic);
         const [parent,created]=await env.DB.batch([quote,insert]);
         if(!parent.results.length)return invalidReply();
         item=created.results[0];
-        if(item)item.reply=parent.results[0];
+        if(item)item.reply=publicComment(parent.results[0]);
       }else{
         item=await insert.first();
         if(item&&!wish)item.reply=null;
       }
-      return item?send({item},201):error('这条留言刚刚已经发表。',409);
+      return item?send({item:wish?item:publicComment(item)},201):error('这条留言刚刚已经发表。',409);
     }catch{
       return error('评论服务暂时不可用，请稍后重试。',503);
     }

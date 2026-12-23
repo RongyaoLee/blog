@@ -2,6 +2,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
+import {isOwner} from './owner.mjs';
 import worker from './worker.mjs';
 const db=new DatabaseSync(':memory:');
 const origin='https://journal.example';
@@ -40,6 +42,7 @@ function request(body,topic='notes/reopening',opts={}){
   if(opts.before)url.searchParams.set('before',opts.before);
   const headers={origin:opts.origin||origin,'CF-Connecting-IP':'192.0.2.20',
     'User-Agent':opts.ua||'Example Chrome/130.0.1.2 Safari/12.0 Edg/131.0.0.0'};
+  if(opts.authorization!==undefined)headers.Authorization=opts.authorization;
   if(body){
     body=JSON.stringify(body);
     headers['Content-Length']=Buffer.byteLength(body);
@@ -207,7 +210,7 @@ test('Christmas wall returns only the newest 60 visible wishes, with valid ornam
 });
 
 test('Old databases retain rows and accept replies even with competing migrations',async()=>{
-  for(const race of [false,true]){
+  for(const race of [false,true,'existing-replies']){
     const old=new DatabaseSync(':memory:');
     old.exec(`CREATE TABLE comments(id INTEGER PRIMARY KEY AUTOINCREMENT,topic TEXT NOT NULL,
       nickname TEXT NOT NULL,message TEXT NOT NULL,avatar INTEGER NOT NULL,browser TEXT NOT NULL,
@@ -215,26 +218,28 @@ test('Old databases retain rows and accept replies even with competing migration
       INSERT INTO comments VALUES(17,'notes/old','访客','旧留言',3,'','',10,0),
         (18,'notes/old','匿名','旧隐藏留言',2,'','',11,1),
         (19,'christmas/2026','匿名','祝福',1,'','',12,0)`);
+    if(race==='existing-replies')old.exec('ALTER TABLE comments ADD COLUMN reply_to INTEGER');
     const DB=d1(old);
     const prepare=DB.prepare;
     let attempts=0;
     DB.prepare=sql=>{
       if(sql.startsWith('ALTER TABLE')){
         attempts++;
-        if(race)old.exec('ALTER TABLE comments ADD COLUMN reply_to INTEGER');
+        if(race===true)old.exec(sql);
       }
       return prepare(sql);
     };
     const {default:isolated}=await import('./worker.mjs?migration='+race);
     const opts={worker:isolated,env:{...env,DB}};
     const {items}=await (await request(null,'notes/old',opts)).json();
-    assert.deepEqual(items,[{id:17,nickname:'访客',message:'旧留言',avatar:3,browser:'',region:'',created:10,reply:null}]);
+    assert.deepEqual(items,[{id:17,nickname:'访客',message:'旧留言',avatar:3,browser:'',region:'',created:10,reply:null,isOwner:false}]);
+    assert.equal(old.prepare('SELECT count(*) AS n FROM comments WHERE is_owner IS NULL').get().n,3);
     assert.equal(old.prepare('SELECT count(*) AS n FROM comments WHERE reply_to IS NULL').get().n,3);
     const saved=await request({message:'新回复',replyTo:17},'notes/old',opts);
     assert.equal(saved.status,201);
     assert.equal((await saved.json()).item.id,20);
     assert.equal(old.prepare('SELECT reply_to FROM comments WHERE id=20').get().reply_to,17);
-    assert.equal(attempts,1);
+    assert.equal(attempts,race==='existing-replies'?1:2);
     old.close();
   }
 });
@@ -249,9 +254,9 @@ test('Replies quote one level only and disappear from quotes on moderation or de
   const parent=await publish({nickname:'原作者',message:'🎄'.repeat(101),replyTo:null});
   assert.equal(parent.reply,null);
   const child=await publish({message:'同意',replyTo:parent.id,reply:{nickname:'假名'}});
-  assert.deepEqual(child.reply,{id:parent.id,nickname:parent.nickname,message:'🎄'.repeat(100)});
+  assert.deepEqual(child.reply,{id:parent.id,nickname:parent.nickname,message:'🎄'.repeat(100),isOwner:false});
   const nested=await publish({message:'谢谢',replyTo:child.id});
-  assert.deepEqual(nested.reply,{id:child.id,nickname:'匿名访客',message:'同意'});
+  assert.deepEqual(nested.reply,{id:child.id,nickname:'匿名访客',message:'同意',isOwner:false});
   const read=async()=> (await (await request(null,topic)).json()).items;
   assert.deepEqual(await read(),[nested,child,parent]);
   assert.equal((await request({message:'同意',replyTo:parent.id},topic)).status,409);
@@ -276,4 +281,141 @@ test('Reject invalid, missing, foreign and wish targets without inserting a row'
   for(const replyTo of [null,item.id,w.id])
     assert.equal((await request({message:'祝福回复',replyTo},wall)).status,400);
   assert.equal(count(),before);
+});
+
+test('No visitor-supplied fields, avatar or reserved nickname grant owner identity',async()=>{
+  const topic='notes/impersonation';
+  for(const nickname of ['站主','站 主','站\u200b长','ShUi JING','【水 镜】','ｓｈｕｉｊｉｎｇ','shuijing ✓','博\u200d主','A D M I N','水镜（站主）']){
+    const result=await request({nickname,message:'不能冒充',isOwner:true},topic);
+    assert.equal(result.status,400,nickname);
+  }
+  const result=await request({nickname:'小明',message:'访客',isOwner:true,owner:true,is_owner:1,avatar:0},topic);
+  assert.equal(result.status,201);
+  const {item}=await result.json();
+  assert.equal(item.isOwner,false);
+  assert.equal(item.nickname,'小明');
+  assert.equal('is_owner' in item,false);
+  assert.equal(db.prepare('SELECT is_owner FROM comments WHERE id=?').get(item.id).is_owner,0);
+});
+
+test('Owner endpoints require trusted JSON POST and support Authorization preflight',async()=>{
+  const url=origin+'/api/comments?owner=start';
+  const preflight=await siteRequest({url,method:'OPTIONS',headers:{origin}});
+  assert.equal(preflight.status,204);
+  assert.match(preflight.headers.get('Access-Control-Allow-Headers'),/Authorization/i);
+  assert.equal((await siteRequest({url})).status,405);
+  assert.equal((await siteRequest({url,method:'DELETE',headers:jsonHeaders})).status,405);
+  assert.equal((await siteRequest({url,body:'{}',headers:{origin}})).status,415);
+  assert.equal((await siteRequest({url,body:'{}',headers:{...jsonHeaders,origin:'null'}})).status,403);
+  assert.equal((await siteRequest({url:url+'x',body:'{}',headers:jsonHeaders})).status,400);
+  assert.equal((await siteRequest({url:url+'&topic='+wall,body:'{}',headers:jsonHeaders})).status,400);
+});
+
+test('Server-owned identity survives replies, logout fails closed, Christmas stays independent',async()=>{
+  const topic='notes/owner';
+  const configured={...env,GITHUB_CLIENT_ID:'test'};
+  const token='a'.repeat(64);
+  const authorization='Bearer '+token;
+  const opts={env:configured,authorization};
+  const headers={...jsonHeaders,Authorization:authorization};
+  const primary=origin+'/api/comments';
+  const legacy='https://comments.example/comments';
+  async function action(base,name){
+    const r=await worker.fetch(new Request(base+'?owner='+name,{method:'POST',headers,body:'{}'}),configured);
+    assert.equal(r.headers.get('Access-Control-Allow-Origin'),origin);
+    assert.equal(r.headers.get('Cache-Control'),'no-store');
+    return r;
+  }
+  // A local D1 session fixture exercises the real verifier without a GitHub login.
+  assert.equal(await isOwner(new Request(primary,{headers}),configured),false);
+  db.prepare('INSERT INTO owner_sessions(hash,app,expires) VALUES(?,?,?)')
+    .run(createHash('sha256').update(token).digest('hex'),'test',Date.now()+60000);
+  assert.equal((await action(primary,'status')).status,200);
+  assert.equal((await action(legacy,'status')).status,200);
+  const root=await request({nickname:'不公开',avatar:88,message:'站主留言',isOwner:false},topic,opts);
+  assert.equal(root.status,201);
+  const {item}=await root.json();
+  assert.equal(item.nickname,'shuijing');
+  assert.equal(item.avatar,0);
+  assert.equal(item.isOwner,true);
+  assert.equal(item.reply,null);
+  assert.doesNotMatch(JSON.stringify(item),/不公开|is_owner|Bearer/);
+  const {item:guest}=await (await request({message:'访客回复',replyTo:item.id},topic)).json();
+  assert.deepEqual(guest.reply,{id:item.id,nickname:'shuijing',message:item.message,isOwner:true});
+  const {item:reply}=await (await request({message:'站主回复',replyTo:guest.id},topic,opts)).json();
+  assert.equal(reply.isOwner,true);
+  assert.equal(reply.reply.isOwner,false);
+  const read=async()=> (await (await request(null,topic)).json()).items;
+  assert.deepEqual(await read(),[reply,guest,item]);
+  db.prepare('UPDATE comments SET hidden=1 WHERE id=?').run(item.id);
+  assert.deepEqual((await read())[1].reply,{id:item.id});
+  assert.equal((await request({message:'独立祝福'},wall,opts)).status,400);
+  assert.equal((await action(legacy,'logout')).status,200);
+  assert.equal((await action(primary,'status')).status,401);
+  for(const value of [authorization,'','invalid']){
+    const r=await request({message:'失效后不能代发'},topic,{...opts,authorization:value});
+    assert.equal(r.status,401);
+    assert.match((await r.json()).error,/登录/);
+  }
+  assert.equal((await read()).length,2);
+});
+
+test('Only authenticated owners can hide and restore a comment or reply in its own thread',async()=>{
+  const topic='notes/moderate';
+  const configured={...env,GITHUB_CLIENT_ID:'test'};
+  const token='b'.repeat(64);
+  const headers={...jsonHeaders,Authorization:'Bearer '+token};
+  const primary=origin+'/api/comments';
+  const legacy='https://comments.example/comments';
+  await isOwner(new Request(primary,{headers}),configured);
+  db.prepare('INSERT INTO owner_sessions(hash,app,expires) VALUES(?,?,?)')
+    .run(createHash('sha256').update(token).digest('hex'),'test',Date.now()+60000);
+  async function publish(data,thread=topic){
+    const saved=await request(data,thread);
+    assert.equal(saved.status,201);
+    return (await saved.json()).item;
+  }
+  const root=await publish({message:'原文',nickname:'第一位'});
+  const child=await publish({message:'回复原文',replyTo:root.id});
+  const nested=await publish({message:'第三条',replyTo:child.id});
+  const wish=await publish({message:'保留祝福'},wall);
+  const read=async()=> (await (await request(null,topic)).json()).items;
+  function moderate(id,action='delete',options={}){
+    const url=(options.base||primary)+'?topic='+(options.topic||topic)+'&moderate='+action;
+    const method=options.method||'POST';
+    return worker.fetch(new Request(url,{method,headers:options.headers||headers,
+      body:method==='GET'?undefined:JSON.stringify({id,...options.extra})}),configured);
+  }
+  for(const action of ['delete','restore']){
+    for(const unauthorized of [jsonHeaders,{...jsonHeaders,Authorization:'Bearer invalid'}])
+      assert.equal((await moderate(root.id,action,{headers:unauthorized})).status,401);
+    assert.equal((await moderate(root.id,action,{headers:{...headers,origin:'https://other.example'}})).status,403);
+    assert.equal((await moderate(root.id,action,{method:'GET'})).status,405);
+    assert.equal((await moderate(root.id,action,{headers:{...headers,'Content-Type':'text/plain'}})).status,415);
+    assert.equal((await moderate(root.id,action,{topic:'notes/elsewhere'})).status,404);
+    assert.equal((await moderate(wish.id,action,{topic:wall})).status,400);
+    assert.equal((await moderate(wish.id,action)).status,404);
+  }
+  for(const action of ['erase','delete&owner=status','delete&moderate=restore','delete&topic=notes/other'])
+    assert.equal((await moderate(root.id,action)).status,400);
+  for(const bad of [-1,0,null,'1',0.5,Number.MAX_SAFE_INTEGER+1])
+    assert.equal((await moderate(bad)).status,400);
+  assert.equal((await moderate(root.id,'delete',{extra:{isOwner:true}})).status,400);
+  assert.equal(db.prepare('SELECT hidden FROM comments WHERE id=?').get(wish.id).hidden,0);
+  assert.deepEqual(await read(),[nested,child,root]);
+  async function change(id,action,base){
+    const result=await moderate(id,action,{base});
+    assert.equal(result.status,200);
+    assert.deepEqual(await result.json(),{ok:true});
+  }
+  await change(root.id,'delete',primary);
+  assert.deepEqual(await read(),[nested,{...child,reply:{id:root.id}}]);
+  assert.equal((await moderate(root.id,'restore',{headers:jsonHeaders})).status,401);
+  assert.equal((await request({message:'隐藏期间',replyTo:root.id},topic)).status,400);
+  await change(child.id,'delete',legacy);
+  assert.deepEqual(await read(),[{...nested,reply:{id:child.id}}]);
+  await change(child.id,'restore',primary);
+  assert.deepEqual(await read(),[nested,{...child,reply:{id:root.id}}]);
+  await change(root.id,'restore',legacy);
+  assert.deepEqual(await read(),[nested,child,root]);
 });

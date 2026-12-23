@@ -1,0 +1,156 @@
+// Origin, method and content type are enforced by the Worker router.
+const OWNER_ID = 121116758;
+const SESSION_SECONDS = 7 * 86400;
+const encoder = new TextEncoder();
+const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+const random = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const digest = async value => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(value))));
+const json = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
+const error = (message, status) => json({error:message}, status);
+const expired = () => error('授权码已失效，请重新登录。', 410);
+const unauthorized = () => error('请重新登录。', 401);
+const pending = interval => json({pending:true, interval});
+
+const databases = new WeakMap();
+async function initialize(db) {
+  if (!databases.has(db)) {
+    databases.set(db, db.batch([
+      db.prepare(`CREATE TABLE IF NOT EXISTS owner_devices(
+        hash TEXT PRIMARY KEY, app TEXT NOT NULL, device TEXT NOT NULL,
+        expires INTEGER NOT NULL, next_poll INTEGER NOT NULL, delay INTEGER NOT NULL)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS owner_sessions(
+        hash TEXT PRIMARY KEY, app TEXT NOT NULL, expires INTEGER NOT NULL)`)
+    ]).catch(e => { databases.delete(db); throw e; }));
+  }
+  await databases.get(db);
+}
+
+async function session(request, env, remove = false) {
+  const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('Authorization') || '')?.[1];
+  if (!token || !env.GITHUB_CLIENT_ID) return null;
+  await initialize(env.DB);
+  const condition = 'WHERE hash=? AND app=? AND expires>?';
+  const sql = remove ? 'DELETE FROM owner_sessions '+condition+' RETURNING expires'
+                     : 'SELECT expires FROM owner_sessions '+condition;
+  return env.DB.prepare(sql).bind(await digest(token), env.GITHUB_CLIENT_ID, Date.now()).first();
+}
+
+export async function isOwner(request, env) {
+  return Boolean(await session(request, env));
+}
+
+async function github(url, fields, token) {
+  const headers = {Accept:'application/json', 'User-Agent':'shuijing-owner'};
+  if (token) headers.Authorization = 'Bearer '+token;
+  const response = await fetch(url, {
+    method:fields ? 'POST' : 'GET', headers, redirect:'error',
+    body:fields ? new URLSearchParams(fields) : undefined,
+    signal:AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error('GitHub unavailable');
+  return response.json();
+}
+
+async function start(request, env) {
+  const key = 'owner:start:'+(request.headers.get('CF-Connecting-IP') || 'unknown');
+  if (!(await env.POST_LIMIT.limit({key})).success) return error('登录请求过多，请稍后再试。',429);
+  const {DB:db, GITHUB_CLIENT_ID:app} = env;
+  const data = await github('https://github.com/login/device/code', {client_id:app});
+  if (!data.device_code || !data.user_code || !(Number.isSafeInteger(data.expires_in) && data.expires_in > 0)
+      || !(Number.isSafeInteger(data.interval) && data.interval > 0)) {
+    return error('无法获取 GitHub 授权码。',502);
+  }
+  const challenge = random(), hash = await digest(challenge);
+  const interval = data.interval, expiresIn = Math.min(900,data.expires_in);
+  const now = Date.now();
+  await initialize(db);
+  await db.batch([
+    db.prepare('DELETE FROM owner_devices WHERE expires<=?').bind(now),
+    db.prepare('DELETE FROM owner_sessions WHERE expires<=?').bind(now),
+    db.prepare('INSERT INTO owner_devices(hash,app,device,expires,next_poll,delay) VALUES(?,?,?,?,?,?)')
+      .bind(hash,app,data.device_code,now+1000*expiresIn,now+1000*interval,interval)
+  ]);
+  return json({userCode:data.user_code, challenge, interval, expiresIn});
+}
+
+async function readChallenge(request) {
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(1024);
+  let n = 0;
+  for (;;) {
+    const {done,value} = await reader.read();
+    if (done) break;
+    if (n+value.length > bytes.length) {
+      reader.cancel().catch(()=>{});
+      return null;
+    }
+    bytes.set(value,n);
+    n += value.length;
+  }
+  try { return JSON.parse(new TextDecoder().decode(bytes.subarray(0,n)))?.challenge; }
+  catch { return null; }
+}
+
+async function poll(request, env) {
+  const {DB:db, GITHUB_CLIENT_ID:app} = env;
+  const challenge = await readChallenge(request);
+  if (typeof challenge !== 'string' || !/^[a-f0-9]{64}$/.test(challenge)) return expired();
+  const hash = await digest(challenge);
+  await initialize(db);
+  const now = Date.now();
+  // A negative next_poll means one request owns the exchange. Only a pending
+  // response reopens the challenge, with a fresh delay measured from that reply.
+  const row = await db.prepare(`UPDATE owner_devices SET next_poll=-1
+    WHERE hash=? AND app=? AND expires>? AND next_poll BETWEEN 0 AND ?
+    RETURNING device,delay,expires`).bind(hash,app,now,now).first();
+  if (!row) {
+    const wait = await db.prepare('SELECT delay FROM owner_devices WHERE hash=? AND app=? AND expires>?')
+      .bind(hash,app,now).first();
+    return wait ? pending(wait.delay) : expired();
+  }
+  let result;
+  try {
+    result = await github('https://github.com/login/oauth/access_token', {
+      client_id:app, device_code:row.device, grant_type:'urn:ietf:params:oauth:grant-type:device_code'
+    });
+  } catch {
+    await db.prepare('DELETE FROM owner_devices WHERE hash=?').bind(hash).run();
+    return error('GitHub 暂时无法连接，请重新登录。',502);
+  }
+  if (result.error === 'authorization_pending' || result.error === 'slow_down') {
+    const delay = Math.max(row.delay+(result.error === 'slow_down' ? 5 : 0),
+      Number.isSafeInteger(result.interval) ? result.interval : 0);
+    await db.prepare('UPDATE owner_devices SET delay=?,next_poll=? WHERE hash=?')
+      .bind(delay,Date.now()+1000*delay,hash).run();
+    return Date.now() < row.expires ? pending(delay) : expired();
+  }
+  await db.prepare('DELETE FROM owner_devices WHERE hash=?').bind(hash).run();
+  if (result.error === 'access_denied') return error('GitHub 授权已取消。',403);
+  if (result.error || !result.access_token || Date.now() >= row.expires) return expired();
+  const user = await github('https://api.github.com/user', null, result.access_token);
+  if (user.id !== OWNER_ID) return error('此 GitHub 账号不是站主。',403);
+  if (Date.now() >= row.expires) return expired();
+  const token = random();
+  await db.prepare('INSERT INTO owner_sessions(hash,app,expires) VALUES(?,?,?)')
+    .bind(await digest(token),app,Date.now()+1000*SESSION_SECONDS).run();
+  return json({token, expiresIn:SESSION_SECONDS});
+}
+
+export async function handleOwner(request, env, action) {
+  try {
+    if (!env.GITHUB_CLIENT_ID) return error('站主登录尚未配置。',503);
+    switch (action) {
+      case 'start': return await start(request, env);
+      case 'poll': return await poll(request, env);
+      case 'status': {
+        const row = await session(request, env);
+        return row ? json({owner:true,expiresIn:Math.ceil((row.expires-Date.now())/1000)}) : unauthorized();
+      }
+      case 'logout': return await session(request, env, true) ? json({ok:true}) : unauthorized();
+      default: return error('未知操作。',404);
+    }
+  } catch {
+    return error('登录服务暂不可用，请稍后再试。',503);
+  }
+}

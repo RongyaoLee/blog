@@ -8,7 +8,8 @@
     "enabled": false
   },
   "vars": {
-    "SITE_ORIGIN": "https://shuijing.win"
+    "SITE_ORIGIN": "https://shuijing.win",
+    "GITHUB_CLIENT_ID": "Ov23liGSbGxnk740XWdr"
   },
   "d1_databases": [
     {
