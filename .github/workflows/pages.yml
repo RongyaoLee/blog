@@ -54,7 +54,7 @@ jobs:
           same_origin = api == "/api/comments"
           if same_origin:
               host, path = "shuijing.win", api
-          elif api in ("https://shuijing-comments.shuijing-win.workers.dev", "https://comments.shuijing.win"):
+          elif api in ("https://shuijing-comments-edge.pages.dev", "https://shuijing-comments.shuijing-win.workers.dev", "https://comments.shuijing.win"):
               host, path = api.removeprefix("https://"), "/comments"
           else:
               raise SystemExit("Unrecognized comment endpoint")
@@ -91,13 +91,13 @@ jobs:
               finally:
                   conn.close()
 
-          topics = ["notes/reopening", "notes/guestbook"] if same_origin else ["notes/reopening"]
+          topics = ["notes/reopening", "notes/guestbook"] if same_origin or host.endswith(".pages.dev") else ["notes/reopening"]
           for attempt in range(3):
               try:
                   for topic in topics:
                       check("GET", topic, None if same_origin else site, 200)
                   check("POST", topics[0], site, 400)
-                  if same_origin:
+                  if same_origin or host.endswith(".pages.dev"):
                       check("POST", topics[0], "https://other.example", 403)
                   print("Live D1 read and comment validation passed")
                   break
@@ -107,8 +107,8 @@ jobs:
                   print(f"Attempt {attempt + 1} failed ({reason})")
                   if attempt < 2:
                       time.sleep(5 * (attempt + 1))
-                  elif same_origin:
-                      raise SystemExit("Same-origin comment checks failed")
+                  elif same_origin or host.endswith(".pages.dev"):
+                      raise SystemExit("Production comment checks failed")
                   else:
                       print("::warning::Legacy cross-origin comment checks failed")
       - uses: actions/upload-pages-artifact@v4
