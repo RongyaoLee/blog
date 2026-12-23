@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080f25">
+<title>祝潍坊一中学子跨年快乐！ · 2024</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f3f4f8;background:linear-gradient(#070d20,#1e3556);font:16px/1.9 "Songti SC","STSong","SimSun",serif}
+canvas,body:before{position:fixed;inset:0;width:100%;height:100%;z-index:-2}
+body:before{content:"";z-index:-1;background:linear-gradient(90deg,#050d20eb 0%,#071125c7 31%,transparent 68%),linear-gradient(#05091983,transparent 14%)}
+header{display:flex;align-items:center;justify-content:space-between;padding:clamp(12px,3vh,36px) 6vw;position:absolute;top:0;width:100%}
+a,button{font:14px/1.5 system-ui,sans-serif;letter-spacing:.08em;cursor:pointer;text-decoration:none;color:inherit;display:inline-flex;align-items:center;gap:10px;border:0;background:none;min-height:44px;padding:5px}
+button[hidden]{display:none}
+svg{fill:none;stroke:currentColor;stroke-width:1.4;width:19px;height:19px}
+main{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:start;justify-content:center;width:min(32em,42%);margin-left:10%;padding:100px 0 60px}
+h1,h2,p{margin:0;font-weight:400}
+h1{font:clamp(100px,min(14vw,20vh),220px)/.92 "Times New Roman",serif;letter-spacing:-.055em;margin-left:-.02em;color:#ffe1ad}
+h2{font-size:clamp(23px,2.2vw,36px);letter-spacing:.08em;margin:18px 0}
+p{margin-bottom:.6em;color:#d6deef;text-wrap:pretty}
+main button{color:#ffe1ad;border-bottom:1px solid #e2bf81a3;margin-top:14px;padding-inline:0}
+main button svg{width:24px;height:24px}
+a:hover,button:hover{color:#fff;text-shadow:0 0 12px #ffde99cc}
+:focus-visible{outline:2px solid #ffe1ad;outline-offset:4px}
+@media(max-width:850px){
+body:before{background:linear-gradient(#05091996,transparent 13%,#07102552 27%,#060e22e8 55%,#060e22f2)}
+main{margin:auto;width:min(86%,33em);padding:32vh 0 42px;padding-top:32svh;justify-content:flex-end}
+h1{font-size:clamp(80px,13vh,128px)}
+h2{margin:10px 0 16px}
+body{font-size:15px;line-height:1.8}
+}
+@media(max-height:575px) and (min-width:600px){main{padding-top:95px}}
+</style>
+<body>
+<canvas aria-hidden="true"></canvas>
+<header>
+  <a href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m8-8-8 8 8 8"/></svg>返回博客</a>
+  <button id="pause" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg><span></span></button>
+</header>
+<main>
+  <h1>2024</h1>
+  <h2>潍坊一中，跨年快乐！</h2>
+  <p>祝看到的潍坊一中高一高二学子在 2024 年里学业有成，高三学子六月金榜题名！</p>
+  <p>祝你和你的家人在新的一年能身体健康，阖家幸福，万事如意！</p>
+  <p>祝你长夜里总有梦想发亮，人海中常有良友相伴，所求能所愿，所行化坦途！</p>
+  <p>也祝你与朋友和家人相伴的跨年夜快快乐乐！</p>
+  <button id="light" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1v7m0 8v7M1 12h7m8 0h7M4 4l5 5m6 6 5 5M4 20l5-5m6-6 5-5"/></svg>点亮烟花</button>
+</main>
+<script>
+(() => {
+  const el = s => document.querySelector(s), sky = el('canvas'), ctx = sky.getContext('2d');
+  if (!ctx) return;
+  const paper = () => document.createElement('canvas'), night = paper(), bg = night.getContext('2d');
+  const pause = el('#pause'), light = el('#light'), motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const rand = (a,b) => a + Math.random()*(b-a), tau = 2*Math.PI;
+  const colors = ['#ffbd64','#ff8674','#81ccff','#c89aff','#fff1b6','#6cdcc6'];
+  const flares = colors.map(color => {
+    const img = paper(), g = img.getContext('2d');
+    img.width = img.height = 64;
+    const f = g.createRadialGradient(32,32,0,32,32,32);
+    f.addColorStop(0,'#fff'); f.addColorStop(.1,color);
+    f.addColorStop(.23,color+'73'); f.addColorStop(1,color+'00');
+    g.fillStyle = f; g.fillRect(0,0,64,64);
+    return img;
+  });
+  let w,h,small,size,ratio,raf,prev=0,auto=1.2,paused=motion.matches;
+  const shells=[], flowers=[];
+  function resize(){
+    w=innerWidth; h=innerHeight; small=w<=850;
+    size=Math.min(360,small?Math.min(h*.156,w*.284):Math.min(w*.172,h*.259));
+    ratio=Math.min(2,devicePixelRatio||1);
+    sky.width=night.width=Math.round(w*ratio); sky.height=night.height=Math.round(h*ratio);
+    for(const c of [ctx,bg]) c.setTransform(ratio,0,0,ratio,0,0);
+    const wash=bg.createLinearGradient(0,0,0,h);
+    ['#050b1b','#0b1936','#162f57','#485278','#161c37'].forEach((s,i)=>wash.addColorStop([0,.43,.75,.915,1][i],s));
+    bg.fillStyle=wash; bg.fillRect(0,0,w,h);
+    for(let i=0;i<w*h/1700;i++){
+      const x=rand(0,w),y=rand(0,h*.85);
+      bg.globalAlpha=rand(.18,.9); bg.fillStyle='#c3dfff';
+      bg.fillRect(x,y,1,1);
+      if(i%13===0) bg.drawImage(flares[2],x-5,y-5,10,10);
+    }
+    bg.globalAlpha=1;
+    for(let k=0;k<3;k++){
+      bg.fillStyle=['#293554','#151f38','#090f23'][k];
+      let y=h*(.88+k*.03);
+      for(let x=0;x<w;x+=2){
+        y+=rand(-1.4,1.4)+(h*(.88+k*.03)-y)*.02;
+        const top=y+Math.sin(x*.014+k*8)*9;
+        bg.fillRect(x,top,2,h);
+      }
+      if(k===1) for(let x=0;x<w;x+=rand(2,16)){
+        bg.fillStyle=Math.random()<.6?'#ffd39a':'#ffb0797f';
+        bg.fillRect(x,rand(.91,.937)*h,rand(1,3),1);
+      }
+    }
+    shells.length=flowers.length=0;
+    bloom(w*(small ? .67 : .742),h*(small ? .208 : .35),size,0,.77);
+    bloom(w*(small ? .25 : .565),h*(small ? .267 : .558),size*.57,2,.42);
+    bloom(w*(small ? .86 : .911),h*(small ? .37 : .613),size*.45,1,.65);
+    render(0);
+  }
+  function bloom(x,y,r,color,age=0){
+    const stars=[],n=small?94:164;
+    for(let i=0;i<n;i++){
+      const z=(i+.5)/n*2-1, a=i*2.39996+rand(-.044,.044);
+      const speed=r*Math.sqrt(1-z*z)*rand(.89,1.07)*(i%5?1:.53);
+      stars.push({u:speed*Math.cos(a),v:speed*Math.sin(a),end:rand(1.21,2.35),
+        tint:i%5?color:4,phase:rand(0,tau)});
+    }
+    if(flowers.length>=7) flowers.shift();
+    flowers.push({x,y,r,color,age,stars});
+  }
+  function launch(x,y){
+    if(shells.length>=6) return;
+    const r=size*rand(.61,1.04), color=Math.floor(rand(0,colors.length));
+    if(paused){
+      flowers.length=0; shells.length=0;
+      bloom(x,y,r,color,.82); render(0);
+    }else shells.push({x,y,r,color,age:0,drift:rand(-.52,.52)*r});
+  }
+  function glow(x,y,r,color,alpha){
+    ctx.globalAlpha=alpha;
+    ctx.drawImage(flares[color],x-r,y-r,2*r,2*r);
+  }
+  function render(dt){
+    ctx.globalCompositeOperation='source-over'; ctx.globalAlpha=1;
+    ctx.drawImage(night,0,0,w,h); ctx.globalCompositeOperation='lighter';
+    for(let i=shells.length-1;i>=0;i--){
+      const s=shells[i], t=(s.age+=dt)/.97;
+      if(t>=1){bloom(s.x,s.y,s.r,s.color);shells.splice(i,1);continue}
+      for(let j=0;j<27;j++){
+        const a=1-t+j*.009, x=s.x+s.drift*a, y=s.y+(h*.93-s.y)*(.23*a+.77*a*a);
+        glow(x,y,j?3:11,0,(1-j/27)**2);
+      }
+    }
+    for(let i=flowers.length-1;i>=0;i--){
+      const b=flowers[i],t=b.age+=dt;
+      if(t>2.35){flowers.splice(i,1);continue}
+      glow(b.x,b.y,b.r*1.7,b.color,.21*Math.exp(-t*1.6));
+      if(t<.36) glow(b.x,b.y,b.r*.4,4,(1-t/.36)**2);
+      const step=.031+.025*t, path=[];
+      for(let j=0;j<9;j++){
+        const a=Math.max(0,t-step*j);
+        path.push([1-Math.exp(-2.5*a),b.x+b.r*.034*a*a,b.y+b.r*.145*a*a]);
+        if(!a)break;
+      }
+      for(const s of b.stars){
+        if(t>=s.end)continue;
+        const flicker=.82+.18*Math.sin(28*t+s.phase), fade=Math.min(1,(s.end-t)*1.74)*flicker;
+        ctx.strokeStyle=colors[s.tint];
+        ctx.lineWidth=small ? .72 : 1.05;
+        ctx.beginPath();
+        for(let j=0;j<path.length;j++){
+          const [radial,dx,dy]=path[j], x=dx+s.u*radial,y=dy+s.v*radial;
+          if(!j)ctx.moveTo(x,y);
+          else ctx.lineTo(x,y);
+          glow(x,y,j?1.8:(small?5.4:7.1),s.tint,fade*(1-j/9)**2);
+          if(j===3||j===path.length-1){
+            ctx.globalAlpha=fade*(j<=3 ? .57 : .13);
+            ctx.stroke(); ctx.beginPath(); ctx.moveTo(x,y);
+          }
+        }
+      }
+    }
+  }
+  function randomLaunch(){
+    launch(rand(small ? .21 : .53,.87)*w,rand(small ? .16 : .24,small ? .36 : .65)*h);
+  }
+  function loop(now){
+    const dt=prev?Math.min(.05,(now-prev)/1000):0;
+    prev=now;
+    if((auto-=dt)<0){randomLaunch();auto=rand(.71,1.63)}
+    render(dt); raf=requestAnimationFrame(loop);
+  }
+  function sync(){
+    cancelAnimationFrame(raf); prev=0;
+    if(!paused&&!document.hidden) raf=requestAnimationFrame(loop);
+    pause.querySelector('span').textContent=paused?'播放烟花':'暂停烟花';
+    pause.querySelector('path').setAttribute('d',paused?'M6 4l13 8-13 8Z':'M8 4v16m8-16v16');
+  }
+  pause.onclick=()=>{paused=!paused;sync()};
+  light.onclick=randomLaunch;
+  document.addEventListener('click',e=>{
+    if(!e.target.closest('button,a')&&!window.getSelection()?.toString())launch(e.clientX,e.clientY);
+  });
+  document.addEventListener('visibilitychange',sync);
+  motion.addEventListener('change',()=>{paused=motion.matches;sync()});
+  window.addEventListener('resize',resize);
+  resize(); sync(); pause.hidden=light.hidden=false;
+})();
+</script>
+</body>
+</html>
