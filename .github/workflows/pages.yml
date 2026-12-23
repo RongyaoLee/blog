@@ -42,3 +42,17 @@ jobs:
           path: public
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: Check public HTTPS and avatar after deployment
+        if: contains(steps.pages.outputs.base_url, 'shuijing.win')
+        continue-on-error: true
+        run: |
+          for host in shuijing.win www.shuijing.win; do
+            curl -sSLf --proto '=https' --max-time 15 -o /dev/null \
+              -w "$host TLS verify=%{ssl_verify_result} HTTP=%{http_code} final=%{url_effective}\n" \
+              "https://$host/" || echo "::warning::HTTPS not ready on $host"
+            curl -sS --max-time 10 -o /dev/null -w "$host HTTP=%{http_code} redirect=%{redirect_url}\n" "http://$host/" || true
+          done
+          icon=$(cd public && ls favicon-*.png)
+          curl -fsS --max-time 15 --retry 2 "https://shuijing.win/$icon" -o "$RUNNER_TEMP/tab-icon.png"
+          cmp "public/$icon" "$RUNNER_TEMP/tab-icon.png"
+          echo "Published avatar icon verified"
