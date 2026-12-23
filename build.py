@@ -51,7 +51,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','journal.js','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','pixels.js']:
+for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 put('.nojekyll','')
@@ -92,10 +92,12 @@ def versioned(filename):
     shutil.copyfile(file, out/target)
     return target
 
-journal, index_script, thread_script, avatar, touch = map(versioned, ['journal.js','search.js','comments.js','avatar.webp','touch.png'])
+index_script, thread_script, avatar, touch = map(versioned, ['search.js','comments.js','avatar.webp','touch.png'])
 # Inline the small stylesheet so a slow round trip never blocks first paint.
 critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('" + prefix + "old/")
-pixels = versioned('pixels.js')
+# Bundle the light UI with the document. Search data still loads on demand.
+ui = (src / 'journal.js').read_text('utf-8')
+art = (src / 'pixels.js').read_text('utf-8')
 # Use the deployment owner so a username change also updates the profile link.
 owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
     r'https://github\.com/([A-Za-z0-9-]+)[\'"]', (legacy/'index.html').read_text('utf-8')
@@ -154,7 +156,7 @@ def page(path, heading, body, desc=description,tab=None):
     for caption,href,key in nav_links:
         current=' aria-current="page"' if (tab if tab is not None else path)==href else ''
         nav+=f'<a href="{root+href}"{current}>{icon(key)}{caption}{icon("out") if href=="old/" else ""}</a>'
-    animations = f'<script defer src="{root}{pixels}"></script>' if 'data-scene=' in body else ''
+    animations = f'<script>{art}</script>' if 'data-scene=' in body else ''
     content=f'''<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -167,14 +169,13 @@ def page(path, heading, body, desc=description,tab=None):
 <link rel="alternate" type="application/rss+xml" title="{name}" href="{root}index.xml">
 <script>try{{const t=localStorage.getItem('sj-theme');if(t)document.documentElement.dataset.mode=t}}catch{{}}</script>
 <style>{critical_css}</style>
-<script defer src="{root}{journal}" data-index="{root}{index_script}"></script>
 </head><body data-root="{root}">
 <a href="#main" class="skip">跳到正文</a>
 <div class="layout">
 <header class="profile">
 <a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="132" height="132" fetchpriority="high" decoding="async" alt="Shuijing" src="{root}{avatar}"></span>
 <span>Shuijing<small>水镜手记</small></span></a>
-<p>你好，我是水镜。写写随笔，整理资料，偶尔做点网页小玩意。</p>
+<p>你好，我是水镜。写写随笔，整理资料，偶尔做些小工具和小软件，或者其他有意思的东西。</p>
 <div class="socials"><a href="{profile}" aria-label="Shuijing 的 GitHub 主页" title="GitHub" target="_blank" rel="noopener noreferrer">{icon("github")}</a></div>
 <nav aria-label="主导航">{nav}<a href="{root}index.xml">{icon("rss")}RSS 订阅</a></nav>
 <div class="tools"><button type="button" id="find" aria-label="搜索文章" title="搜索文章 ( / )">{icon('search')}<span>搜索文章</span></button>
@@ -185,6 +186,7 @@ def page(path, heading, body, desc=description,tab=None):
 </div>
 {animations}
 <dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章和旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">{icon('close')}</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
+<script data-index="{root}{index_script}">{ui}</script>
 </body></html>'''
     put(path if path.endswith('.html') else path+'index.html',content)
 def row(p,root='./'):

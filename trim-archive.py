@@ -84,6 +84,39 @@ def optimize(path, transform, arg):
             temp.unlink(missing_ok=True)
 
 
+def compact_pages(root, pages, chars):
+    """Share a tiny title font set across short archive listings."""
+    short = {}
+    for page in pages:
+        source = page.read_text(encoding="utf-8")
+        if "noto-serif-sc-v7" not in source:
+            continue
+        visible = re.sub(r"<(script|style)\b.*?</\1>", "", source, flags=re.S | re.I)
+        visible = html.unescape(re.sub(r"<[^>]+>", "", visible))
+        if len(visible.split()) < 170 and len("".join(visible.split())) < 620:
+            short[page] = source
+            chars.update(visible)
+            for value in re.findall(r'(?:alt|placeholder)="([^"]*)"', source):
+                chars.update(html.unescape(value))
+    if not short:
+        return
+    for item in json.loads((root / "index.json").read_text(encoding="utf-8")):
+        chars.update(item.get("title", ""))
+    chars.update("加载失败，请重试未找到文章搜索旧博客")
+    for weight in ("300", "regular", "500"):
+        full = root / "fonts" / f"noto-serif-sc-v7-latin_chinese-simplified-{weight}.woff2"
+        small = full.with_name(f"list-{weight}.woff2")
+        data = trim_font(full.read_bytes(), chars)
+        if len(data) >= full.stat().st_size:
+            continue
+        small.write_bytes(data)
+        print(f"{small.name}: {len(data):,} bytes for {len(short)} listings")
+        for page, source in short.items():
+            short[page] = source.replace(full.name, small.name)
+    for page, source in short.items():
+        page.write_text(source, encoding="utf-8")
+
+
 def main(public):
     root = public / "old"
     read = lambda p: p.read_text(encoding="utf-8-sig")
@@ -98,12 +131,14 @@ def main(public):
     # Also cover bracketed utility names and compact, unquoted HTML attributes.
     for attr in re.finditer(r"""\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", text, re.I):
         classes.update(attr[1].split() if attr[1] else (attr[2] or attr[3] or "").split())
-    chars = set(text) | set(map(chr, range(32, 127))) | set("　。！？，、：；「」『』“”‘’…—·©←→")
+    common = set(map(chr, range(32, 127))) | set("　。！？，、：；「」『』“”‘’…—·©←→")
+    chars = set(text) | common
     print(f"Archive: {len(pages)} pages, {len(chars)} distinct characters")
     optimize(root / "dist/app.css", trim_css, classes)
     for weight in ("300", "regular", "500"):
         path = root / "fonts" / f"noto-serif-sc-v7-latin_chinese-simplified-{weight}.woff2"
         optimize(path, trim_font, chars)
+    compact_pages(root, pages, common)
 
 
 if __name__ == "__main__":

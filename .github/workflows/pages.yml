@@ -63,7 +63,7 @@ jobs:
           done
           # Never follow an off-site redirect. Check the bytes served to mobile clients.
           ua="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
-          for page in index.html old/index.html public/favicon-*.png public/avatar-*.webp public/journal-*.js public/pixels-*.js old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
+          for page in index.html old/index.html notes/reopening/index.html archive/index.html public/favicon-*.png public/avatar-*.webp old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
             file=${page#public/}
             url="https://shuijing.win/${file%index.html}"
             if curl --compressed -sSf -A "$ua" --proto '=https' --max-time 20 -o "$RUNNER_TEMP/served" \
