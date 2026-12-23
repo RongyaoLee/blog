@@ -41,6 +41,10 @@ jobs:
           test -s public/index.html
           test -s public/old/dist/app.css
           test -s public/old/index.html
+          test -s public/tools/index.html
+          test -s public/tools/zhixu/index.html
+          echo '461773bf8e555d1bc9cc5ba9f1b05ce0403803b7a1882ba2864c0df8725f73be  public/downloads/zhixu-student.zip' | sha256sum -c -
+          grep -q 'downloads/zhixu-student.zip' public/tools/zhixu/index.html
       - name: Check comment API and D1 without publishing a test message
         if: hashFiles('comments-api.txt') != ''
         shell: python
@@ -143,7 +147,7 @@ jobs:
           done
           # Never follow an off-site redirect. Check the bytes served to mobile clients.
           ua="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
-          for page in index.html old/index.html notes/reopening/index.html archive/index.html public/comments-*.js public/favicon-*.png public/avatar-*.webp public/portraits-*.webp public/extras-*.webp public/owner-*.webp public/special-*.webp public/anime-*.webp christmas/index.html public/christmas/pine-*.js public/christmas/wishes-*.js old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
+          for page in index.html tools/index.html tools/zhixu/index.html downloads/zhixu-student.zip old/index.html notes/reopening/index.html archive/index.html public/comments-*.js public/favicon-*.png public/avatar-*.webp public/portraits-*.webp public/extras-*.webp public/owner-*.webp public/special-*.webp public/anime-*.webp christmas/index.html public/christmas/pine-*.js public/christmas/wishes-*.js old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
             file=${page#public/}
             url="https://shuijing.win/${file%index.html}"
             if curl --compressed -sSf -A "$ua" --proto '=https' --max-time 20 -o "$RUNNER_TEMP/served" \

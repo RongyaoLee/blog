@@ -476,7 +476,104 @@ function christmas(g,t) {
   }
 }
 
-const scenes={reopening,fireworks,greeting,host,survey,christmas};
+// A study companion turns the page, checks the answer and smiles.
+function zhixu(g,t){
+  const {box,dot,line,oval,tile}=pen(g);
+  const ink='#212442',blue='#455986',sky='#93cfe2',cream='#fff2cb',white='#fffcef';
+  const coral='#ef6152',yellow='#ffcb51',chalk='#7cc8bb';
+  const phase=t%5,turn=(phase-1)/1.25;
+  const progress=phase<1?1:Math.min(1,Math.max(0,(phase-2.55)*2));
+  const happy=progress===1, y=round(sin(t*PI*.8)*2)+(happy?0:2);
+  // Chalkboard and an illuminated path through a small neural net.
+  for(let i=0;i<6;i++)box(0,i*11,128,11,['#133450','#173e56','#1b495d','#215663','#25616a','#28696b'][i]);
+  for(let i=0;i<60;i++)box(noise(i)*128,noise(i+16)*60,1+i%5,1,'#bbf9dd12');
+  for(let i=0;i<2;i++)for(let j=0;j<3;j++){
+    const a=12+i*13,b=6+j*13;
+    line(5,a,16,b,'#53999b');line(16,b,27,a,'#53999b');
+    if(j===1&&i===0){
+      const u=t%2;
+      dot(5+11*u,12+7*(1-Math.abs(1-u)),white);
+    }
+  }
+  for(let i=0;i<3;i++)for(let j=0;j<(i===1?3:2);j++)
+    tile(3+11*i,(i===1?4:10)+j*13,5,5,round(t%2)===i?yellow:chalk);
+  for(let i=0;i<3;i++){
+    const a=12+i*10;
+    box(101,a,5,5,chalk);box(102,a+1,3,3,'#18465b');
+    box(110,a,12-i*2,2,chalk);box(110,a+4,8,1,'#4c9394');
+    if(i<2||happy){line(101,a+1,103,a+3,yellow);line(103,a+3,107,a-2,yellow)}
+  }
+  box(0,60,128,36,'#9b5455');box(0,62,128,3,'#f3aa68');box(0,68,128,28,'#db855c');
+  for(let i=0;i<30;i++)box(noise(i)*128,69+noise(i+25)*27,4+i%12,1,i%2?'#f29e67':'#c57356');
+  oval(64,84,57,10,'#914453');
+  // Porcelain shell, headphones, and a little LED aerial.
+  tile(40,45+y,48,30,ink);tile(43,46+y,42,26,sky);
+  box(62,9+y,4,10,ink);box(63,10+y,1,7,sky);
+  oval(64,8+y,6,6,ink);oval(64,8+y,4,4,coral);
+  oval(64,7+y,3,2,happy?yellow:'#ff9764');box(62,5+y,2,2,white);
+  for(const x of [27,87]){
+    tile(x,26+y,14,22,ink);tile(x+2,28+y,10,17,coral);
+    box(x+4,29+y,6,3,'#ffa15c');box(x+4,41+y,6,3,'#a4384f');
+  }
+  function shell(x,a,w,h,c){
+    tile(x+3,a+y,w-6,h,c);tile(x,a+3+y,w,h-6,c);
+  }
+  shell(34,14,60,42,ink);shell(36,16,56,38,sky);
+  shell(36,16,56,34,white);shell(40,22,48,28,blue);shell(40,23,48,25,ink);
+  box(45,25+y,13,1,blue);box(43,27+y,3,1,blue);
+  const blink=phase>1.45&&phase<1.64;
+  for(const x of [53,75]){
+    if(blink)box(x-3,35+y,7,2,sky);
+    else if(happy){
+      for(let j=-3;j<=3;j++)box(x+j,30+y+Math.abs(j),1,3,'#76ffea');
+    }else tile(x-2,31+y,5,9,'#76ffea');
+    box(x+(x<64?-7:2),39+y,6,2,'#ff8c88');
+  }
+  box(62,41+y,5,2,sky);box(60,39+y,2,2,sky);box(67,39+y,2,2,sky);
+  // Curved page edges share a fixed spine while the top leaf turns.
+  const edge=x=>round(3*cos(x*PI/28));
+  for(const d of [-1,1])for(let i=0;i<=39;i++){
+    const x=64+i*d,a=edge(i);
+    box(x,58+a,1,32,ink);box(x,59+a,1,29,coral);
+    if(i<37){box(x,56+a,1,30,'#ba835c');box(x,56+a,1,28,'#edd49d');box(x,56+a,1,25,i<3?'#efdcae':white)}
+  }
+  box(32,60,13,2,coral);
+  for(let i=0;i<3;i++){
+    box(32,66+5*i,3,2,'#45a69c');box(37,66+5*i,20-i*3,2,'#879bbb');
+  }
+  oval(82,67,10,10,'#b4ebc8');oval(82,67,8,8,white);
+  for(let i=0;i<round(progress*16);i++){
+    const a=66+(i<5?i:10-i);
+    box(75+i,a,3,4,'#188477');box(75+i,a,3,2,'#3ac48e');
+  }
+  if(turn>=0&&turn<1){
+    const dir=cos(PI*turn),lift=sin(PI*turn);
+    for(let i=0;i<=36;i++){
+      const x=64+round(dir*i),a=round(56+edge(i)-lift*i*.6);
+      box(x,a,1,26,'#b68463');box(x,a,1,25,dir>0?'#ffe7b1':cream);
+      if(dir>0&&i>=11&&i<27){
+        const j=i-11;
+        box(x,a-edge(i)+10+(j<5?j:10-j),2,3,'#188477');
+      }
+      if(dir<=0&&i>6&&i<30)for(let j=0;j<3;j++)box(x,a+6+j*5,1,1,'#c6b192');
+    }
+  }
+  for(const x of [19,109]){
+    oval(x,64,10,9,ink);oval(x,64,8,7,sky);oval(x,62,8,5,white);
+    for(const dx of [-3,2])box(x+dx,64,1,6,blue);
+  }
+  for(const [x,a,r] of [[15,47,4],[107,49,5],[95,9,2],[35,8,2],[94,76,2]]){
+    const h=r+round(sin(5*t+x));
+    if(happy)oval(x,a,h+3,h+3,'#ffd65022');
+    for(let j=-h;j<=h;j++){
+      const w=round((1-Math.abs(j)/h)**4*h);
+      box(x-w,a+j,2*w+1,1,yellow);
+    }
+    box(x-1,a,3,1,white);box(x,a-1,1,3,white);
+  }
+}
+
+const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu};
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const cards=new Map();
 for(const canvas of document.querySelectorAll('[data-scene]')){

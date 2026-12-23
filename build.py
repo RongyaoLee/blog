@@ -24,11 +24,13 @@ elif urlsplit(base).hostname == 'shuijing.win':
 prefix = urlsplit(base).path.rstrip('/')+'/' 
 md = MarkdownIt('commonmark', {'html': False, 'typographer': True}).enable('table')
 name = '水镜手记'
-description = 'Shuijing 的个人博客，收录随笔、互动作品和自 2022 年起的旧站存档。'
+description = 'Shuijing 的个人博客，收录随笔、工具、互动作品和自 2022 年起的旧站存档。'
 icons = {
     'github':'<path fill="currentColor" stroke="none" d="M12 .7A11.6 11.6 0 0 0 8.33 23.3c.58.11.79-.25.79-.56v-2.16c-3.23.71-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.73.08-.71.08-.71 1.17.08 1.78 1.2 1.78 1.2 1.04 1.78 2.72 1.27 3.39.97.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.74 0-1.27.45-2.31 1.2-3.13-.12-.29-.52-1.47.12-3.08 0 0 .98-.31 3.19 1.19a11.1 11.1 0 0 1 5.8 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.61.24 2.79.12 3.08.75.82 1.2 1.86 1.2 3.13 0 4.46-2.72 5.44-5.31 5.73.42.37.79 1.07.79 2.16v3.17c0 .31.21.68.8.56A11.6 11.6 0 0 0 12 .7Z"/>',
     'home':'<path d="M3 10 12 3l9 7v10h-6v-7H9v7H3z"/>',
     'archive':'<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/>',
+    'tools':'<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M14 6.5h7M17.5 3v7"/>',
+    'download':'<path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
     'person':'<circle cx="12" cy="7" r="4"/><path d="M4 21a8 7 0 1 1 16 0"/>',
     'book':'<path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/>',
     'tag':'<path d="M3 3h8l11 11-8 8L3 11z"/><circle cx="8" cy="8" r="1"/>',
@@ -54,6 +56,11 @@ def put(path, s):
 for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
+# Publish just the student package, without copying anything else from downloads.
+student_zip = Path('downloads/zhixu-student.zip')
+(out/student_zip).parent.mkdir(parents=True, exist_ok=True)
+shutil.copyfile(src/student_zip, out/student_zip)
+student_size = f'{(out/student_zip).stat().st_size / 1024:.1f} KiB'
 put('.nojekyll','')
 put('robots.txt','User-agent: *\nAllow: /\nSitemap: '+base+'/sitemap.xml\n')
 posts = []
@@ -68,6 +75,10 @@ for p in sorted(src.glob('????-??-??-*.md'),reverse=True):
     summary=line[:76]+('…' if len(line)>76 else '')
     posts.append(dict(title=title,cat=kind,date=str(date),summary=summary,url='notes/'+slug+'/',content=md.render(prose),text=prose))
 posts.insert(0,dict(title='圣诞许愿树',cat='互动',date='2026-12-23',summary='转动圣诞树，拆一颗陌生人的彩蛋，或挂上自己的祝福。',url='christmas/',text='互动 圣诞树 圣诞节 祝福 彩蛋 3D 星空'))
+zhixu = dict(title='知序 · 人工智能概论', cat='工具', date='2026-12-23', url='tools/zhixu/',
+             summary='为期末复习做的练习工具。九章 380 道题，逐题看解析，集中重做错题。',
+             platform='Windows', text='知序 学生版 1.0 人工智能概论 AI 期末考试 复习 题库 练习 九章 380 题 342 道单选题 38 道多选题 解析 错题重做 免安装 Windows 10 11 .NET Framework 4.8 下载 申请码 激活码 私信')
+posts.insert(0,zhixu)
 posts.append(dict(title='再放一场烟花',cat='互动',date='2026-12-23',summary='把潍坊一中 2024 年跨年夜的祝福，重新放回夜空。',url='fireworks.html',text='潍坊一中 跨年 烟花 祝福'))
 posts.sort(key=lambda p:p['date'],reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
@@ -110,7 +121,7 @@ owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
 ).group(1)
 profile = 'https://github.com/' + quote(owner, safe='')
 pages = []
-nav_links=[('首页','','home'),('文章归档','archive/','archive'),('关于我','about/','person'),('旧博客','old/','book')]
+nav_links=[('首页','','home'),('文章归档','archive/','archive'),('工具','tools/','tools'),('关于我','about/','person'),('旧博客','old/','book')]
 by_year={}
 for p in posts:
     by_year.setdefault(p['date'][:4],[]).append(p)
@@ -214,22 +225,22 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span>{icon('out')}</a>'''
 
 def illustration(p):
-    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas'}
+    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu'}
     scenes.update({'old/'+row[1]:scene for row,scene in zip(oldposts,('greeting','host','survey'))})
     scene = scenes.get(p['url'], 'reopening')
     w,h = (48,48) if p['url'].startswith('old/') else (128,96)
     return f'<span class="surface" aria-hidden="true">{icon("book")}<canvas width="{w}" height="{h}" data-scene="{scene}"></canvas></span>'
 
-def feature(p):
+def feature(p,root='./'):
     kind=esc(p['cat'])
-    interactive='content' not in p
-    subtitle='互动网页' if interactive else f"{1+len(p['text'])//400} 分钟阅读"
-    reply = f'<a class="comment-link" href="./{p["url"]}#comments">评论</a>' if api and 'content' in p else ''
+    subtitle=esc(p['platform']) if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
+    symbol=icon('download' if 'platform' in p else 'clock')
+    reply = f'<a class="comment-link" href="{root}{p["url"]}#comments">评论</a>' if api and 'content' in p else ''
     return f'''<article class="feature" data-kind="{kind}">
     {illustration(p)}
     <div class="copy"><span class="tag">{kind}</span>
-    <h2><a class="feature-title" href="./{p['url']}">{esc(p['title'])}</a></h2><p>{esc(p['summary'])}</p>
-    <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{icon('clock')}{subtitle}{reply}</div></div></article>'''
+    <h2><a class="feature-title" href="{root}{p['url']}">{esc(p['title'])}</a></h2><p>{esc(p['summary'])}</p>
+    <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{symbol}{subtitle}{reply}</div></div></article>'''
 def classic(heading,path,date):
     preview=illustration({'url':'old/'+path})
     return f'<a class="classic" href="./old/{path}">{preview}<span>{esc(heading)}</span><time datetime="{date}">{date.replace("-", ".")}</time>{icon("out")}</a>'
@@ -239,6 +250,29 @@ home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{f
 </section><section class="classics"><div class="headline"><h2>旧博客精选</h2><a href="./old/">进入旧博客 {icon("out")}</a></div>
 <div class="classic-list">{''.join(classic(*item) for item in oldposts[:3])}</div></section>'''
 page('', '', home + comments('notes/guestbook', './'))
+tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
+page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
+<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件。')
+page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
+<a class="return" href="../">{icon('back')} 全部工具</a>
+<h1>{esc(zhixu['title'])}</h1>
+<div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11</div>
+<p>为了帮大家准备人工智能期末考试，我做了这套练习工具。</p>
+<p>九章共 380 题，包括 342 道单选题和 38 道多选题。每道题提交后都能看解析，错题可以集中重做，答对后自动移出错题本。</p>
+<div class="tool-download">
+<a href="{prefix}{student_zip.as_posix()}" download="知序-学生版.zip">{icon('download')}下载学生版</a>
+<span>ZIP · {student_size}</span>
+</div>
+<p class="tool-requires">免安装，需要 .NET Framework 4.8 或更高版本。练习进度保存在本机。</p>
+<h2>首次使用</h2>
+<p><strong>激活码可以私信我获取。</strong></p>
+<ol>
+<li>解压下载的文件，双击「知序-人工智能概论.exe」。</li>
+<li>点「复制申请码」，把完整内容私信发给我。只发短编号无法激活。</li>
+<li>复制我回复的完整激活码，回到软件点「粘贴」，再点「激活并开始练习」。</li>
+</ol>
+<p class="tool-requires">换电脑或切换 Windows 账户后，需要重新申请激活码。</p>
+</article>''', zhixu['summary'], tab='tools/')
 for p in posts:
     if 'content' not in p: continue
     page(p['url'], p['title'], f'''<article class="reading"><a class="return" href="../../archive/">{icon('back')} 文章归档</a>
