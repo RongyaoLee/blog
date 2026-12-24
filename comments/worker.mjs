@@ -1,6 +1,7 @@
 // GitHub Pages serves the journal. Only this Worker writes to D1.
 import {handleOwner,getIdentity} from './owner.mjs';
 import {handleBoard} from './board.mjs';
+import {handleViews} from './views.mjs';
 const provinces = {
   AH:'安徽',BJ:'北京',CQ:'重庆',FJ:'福建',GD:'广东',GS:'甘肃',GX:'广西',
   GZ:'贵州',HA:'河南',HB:'湖北',HE:'河北',HI:'海南',HK:'香港',HL:'黑龙江',
@@ -173,6 +174,13 @@ export default {
     const error=(message,status=400)=>send({error:message},status);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
+    if(url.searchParams.has('views')){
+      try{
+        return await handleViews(req,env,{params:url.searchParams,send,error,readBody});
+      }catch{
+        return error('访问量暂时无法读取。',503);
+      }
+    }
     if(url.searchParams.has('board')){
       try{
         return await handleBoard(req,env,{params:url.searchParams,send,error,readBody,maxBytes});

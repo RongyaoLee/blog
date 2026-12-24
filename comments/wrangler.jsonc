@@ -33,6 +33,14 @@
         "limit": 40,
         "period": 60
       }
+    },
+    {
+      "name": "VISIT_LIMIT",
+      "namespace_id": "581425924",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
     }
   ],
   "routes": [
