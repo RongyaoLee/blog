@@ -104,15 +104,15 @@ h1{font-size:clamp(26px,3vw,35px);line-height:1.4}
 .qt-stop kbd{background:var(--card);border:1px solid var(--line)}
 @media(max-width:560px){.qt-intro{gap:10px}.qt-tool .qt-intro h1{font-size:clamp(18px,4.6vw,23px)}.qt-intro .surface{width:24%;border-radius:8px}.qt-tool .qt-intro .byline{gap:3px;font-size:12px}}
 .tool-detail .byline{margin:0 0 24px;gap:10px}
-.tool-detail p+p{margin-top:10px}
+.tool-detail>p+p{margin-top:10px}
 .tool-download{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:26px 0 12px}
 .tool-download a{display:inline-flex;align-items:center;gap:9px;min-height:46px;padding:0 20px;border-radius:11px;background:var(--ink);color:var(--card);font-weight:600;font-size:15px}
 .tool-download a:hover{color:var(--card);background:var(--accent)}
 .tool-download span,.tool-requires{font-size:13px;color:var(--soft)}
-.tool-detail h2{margin:30px 0 12px;border-top:1px solid var(--line);padding-top:22px;font-size:19px}
-.tool-detail ol{padding-left:1.65em;margin:14px 0}
-.tool-detail li+li{margin-top:8px}
-.tool-detail li::marker{color:var(--accent);font-variant-numeric:tabular-nums}
+.tool-detail>h2{margin:30px 0 12px;border-top:1px solid var(--line);padding-top:22px;font-size:19px}
+.tool-detail>ol{padding-left:1.65em;margin:14px 0}
+.tool-detail>ol>li+li{margin-top:8px}
+.tool-detail>ol>li::marker{color:var(--accent);font-variant-numeric:tabular-nums}
 .prose{font:500 clamp(17px,1.32vw,19px)/2.05 var(--song);margin:41px auto 30px;overflow-wrap:anywhere}
 .prose p{margin:1.35em 0}
 .prose a{text-decoration:underline;text-decoration-color:var(--soft);text-underline-offset:5px}
@@ -171,7 +171,8 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 @media(max-width:350px){.brand{font-size:19px;gap:6px}.avatar img{width:64px;height:64px}.socials a,.tools button{width:34px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 
-.comments{border-top:1px solid var(--line);padding:30px 0 8px;margin:40px 0;font-size:15px}
+.comments{margin:24px 0 32px;font-size:15px;line-height:1.7}
+.tool-detail>.comments{margin-bottom:0}
 .comments h2{margin:0 0 20px;font-size:20px}
 .sj-box{border-radius:14px;border:1px solid var(--line);padding:14px}
 .sj-box:focus-within{border-color:var(--accent)}
