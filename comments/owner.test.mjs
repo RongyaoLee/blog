@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash} from 'node:crypto';
-import {handleOwner,isOwner} from './owner.mjs';
+import {getIdentity,handleOwner,isOwner} from './owner.mjs';
 
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
@@ -59,8 +59,8 @@ function fixture(t) {
       ...(token ? {Authorization:'Bearer '+token} : {})
     }
   });
-  async function invoke(action,status=200,token,body) {
-    const res = await handleOwner(request(token,body),env,action);
+  async function invoke(action,status=200,token,body,publicLogin=false) {
+    const res = await handleOwner(request(token,body),env,action,publicLogin);
     assert.equal(res.status,status);
     assert.equal(res.headers.get('cache-control'),'no-store');
     const text = await res.text();
@@ -69,15 +69,17 @@ function fixture(t) {
     if (status!==200) assert.match(data.error,/[\u4e00-\u9fff]/);
     return data;
   }
-  async function begin() {
-    const {userCode,challenge,interval,expiresIn} = await invoke('start');
+  const github = (action,status,token,body) => invoke(action,status,token,body,true);
+  async function begin(call=invoke) {
+    const {userCode,challenge,interval,expiresIn} = await call('start');
     assert.equal(userCode,'TEST-CODE');
     assert.equal(interval,6);
     assert.equal(expiresIn,900);
     assert.match(challenge,/^[a-f0-9]{64}$/);
-    return (status,extra={})=>invoke('poll',status,null,{challenge,...extra});
+    return (status,extra={})=>call('poll',status,null,{challenge,...extra});
   }
-  return {state,env,db,invoke,begin,owner:token=>isOwner(request(token),env),
+  return {state,env,db,invoke,begin,github,owner:token=>isOwner(request(token),env),
+    identity:token=>getIdentity(request(token),env),
     advance:s=>{state.now+=1000*s;}};
 }
 
@@ -112,6 +114,104 @@ test('reject wrong numeric ID even when login matches',async t=>{
   await poll(410);
   assert.equal(state.reads,1);
   assert.equal(db.prepare('SELECT * FROM owner_sessions').get(),undefined);
+});
+
+test('verified visitor identity survives reload and cannot use legacy owner APIs',async t=>{
+  const {begin,state,env,advance,db,github,invoke,owner,identity} = fixture(t);
+  // Even a matching login and extra profile fields cannot confer owner status.
+  const guest={id:40001,login:'RongyaoLee',email:'never@example.com',name:'Do not publish',owner:true};
+  state.profile = Response.json(guest);
+  const poll=await begin(github);
+  advance(6);
+  const {token,...profile}=await poll(200,{owner:true,githubId:121116758});
+  assert.match(token,/^[a-f0-9]{64}$/);
+  assert.deepEqual(profile,{owner:false,login:guest.login,githubId:guest.id,expiresIn:604800});
+  assert.equal(db.prepare('SELECT * FROM owner_sessions').get(),undefined);
+  assert.deepEqual({...db.prepare('SELECT * FROM github_sessions').get()},{
+    user_id:guest.id,login:guest.login,app:env.GITHUB_CLIENT_ID,
+    hash:createHash('sha256').update(token).digest('hex'),expires:state.now+604800000
+  });
+  await poll(410);
+  assert.equal(await owner(token),false);
+  await invoke('status',401,token);
+  await invoke('logout',401,token);
+  advance(12);
+  profile.expiresIn-=12;
+  assert.deepEqual(await github('status',200,token),profile);
+  assert.deepEqual(await identity(token),profile);
+  env.GITHUB_CLIENT_ID='other';
+  assert.equal(await identity(token),null);
+  await github('logout',401,token);
+  env.GITHUB_CLIENT_ID='mock-app';
+  await github('logout',200,token);
+  assert.equal(await identity(token),null);
+  await github('status',401,token);
+  assert.equal(state.reads,1);
+});
+
+test('public and legacy flows recognize a renamed owner, returning only the site alias',async t=>{
+  const {begin,advance,state,github,invoke,identity,owner} = fixture(t);
+  const expected={owner:true,login:'shuijing',githubId:state.id,expiresIn:604800};
+  state.profile=Response.json({id:String(state.id),login:'renamed-handle',email:'hidden@example.com'});
+  const poll=await begin(github);
+  advance(6);
+  const {token,...profile}=await poll();
+  assert.deepEqual(profile,expected);
+  assert.equal(await owner(token),true);
+  assert.deepEqual(await identity(token),expected);
+  assert.deepEqual(await invoke('status',200,token),{owner:true,expiresIn:604800});
+  await github('logout',200,token);
+  assert.equal(await owner(token),false);
+  state.profile=null;
+  const legacy=await begin();
+  advance(6);
+  const {token:old,...rest}=await legacy();
+  assert.deepEqual(rest,{expiresIn:604800});
+  assert.deepEqual(await github('status',200,old),expected);
+  await github('logout',200,old);
+  await invoke('status',401,old);
+});
+
+test('authorization challenges cannot switch between public and legacy modes',async t=>{
+  const {invoke,github,state,advance}=fixture(t);
+  state.id++;
+  const visitor=await github('start'), admin=await invoke('start');
+  advance(6);
+  await invoke('poll',410,null,visitor);
+  await github('poll',410,null,admin);
+  assert.equal(state.exchanges,0);
+  await invoke('poll',403,null,admin);
+  assert.equal((await github('poll',200,null,visitor)).owner,false);
+  assert.equal(state.exchanges,2);
+});
+
+test('invalid GitHub profiles create no session and consume the challenge',async t=>{
+  const {begin,github,state,advance,db}=fixture(t);
+  for(const [id,login] of [[0,'ok'],[-1,'x'],[1.1,'x'],[null,'x'],['0121116758','x'],
+    ['121116758e0','x'],[Number.MAX_SAFE_INTEGER+1,'x'],[42,null],[42,'a/b'],[42,'a'.repeat(40)]]) {
+    state.profile=Response.json({id,login});
+    const poll=await begin(github);
+    advance(6);
+    await poll(502);
+    await poll(410);
+  }
+  assert.equal(db.prepare('SELECT * FROM github_sessions').get(),undefined);
+  assert.equal(db.prepare('SELECT * FROM owner_sessions').get(),undefined);
+});
+
+test('expired visitor sessions are refused then purged on next login',async t=>{
+  const {begin,github,state,advance,identity,db}=fixture(t);
+  state.id++;
+  const poll=await begin(github);
+  advance(6);
+  const {token}=await poll();
+  advance(604799);
+  assert.equal((await identity(token)).expiresIn,1);
+  advance(1);
+  assert.equal(await identity(token),null);
+  await github('status',401,token);
+  await begin();
+  assert.equal(db.prepare('SELECT * FROM github_sessions').get(),undefined);
 });
 
 test('only start uses POST_LIMIT, concurrent polls share the GitHub interval',async t=>{

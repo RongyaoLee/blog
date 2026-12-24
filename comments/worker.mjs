@@ -1,5 +1,5 @@
 // GitHub Pages serves the journal. Only this Worker writes to D1.
-import {handleOwner,isOwner} from './owner.mjs';
+import {handleOwner,getIdentity} from './owner.mjs';
 const provinces = {
   AH:'安徽',BJ:'北京',CQ:'重庆',FJ:'福建',GD:'广东',GS:'甘肃',GX:'广西',
   GZ:'贵州',HA:'河南',HB:'湖北',HE:'河北',HI:'海南',HK:'香港',HL:'黑龙江',
@@ -50,7 +50,9 @@ const schema=[
     created INTEGER NOT NULL,
     hidden INTEGER NOT NULL DEFAULT 0,
     reply_to INTEGER,
-    is_owner INTEGER
+    is_owner INTEGER,
+    github_id INTEGER,
+    github_login TEXT
   )`,
   'CREATE INDEX IF NOT EXISTS thread ON comments(topic,hidden,id DESC)'
 ];
@@ -62,10 +64,10 @@ async function ensureSchema(db) {
     return new Set(results.map(column=>column.name));
   }
   let names=await columnNames();
-  for(const column of ['reply_to','is_owner']){
+  for(const [column,type] of Object.entries({reply_to:'INTEGER',is_owner:'INTEGER',github_id:'INTEGER',github_login:'TEXT'})){
     if(names.has(column))continue;
     try{
-      await db.prepare('ALTER TABLE comments ADD COLUMN '+column+' INTEGER').run();
+      await db.prepare('ALTER TABLE comments ADD COLUMN '+column+' '+type).run();
     }catch(err){
       // Another isolate can complete this migration after the first check.
       names=await columnNames();
@@ -77,12 +79,32 @@ async function initialize(db) {
   if(!ready)ready=ensureSchema(db).catch(err=>{ready=undefined;throw err});
   await ready;
 }
-const columns='id,nickname,message,avatar,browser,region,created,is_owner';
-const pageSQL=`SELECT c.${columns.split(',').join(',c.')},c.reply_to,
+const columns='id,nickname,message,avatar,browser,region,created,is_owner,github_id,github_login';
+const visibleComments=`SELECT c.${columns.split(',').join(',c.')},c.reply_to,
   p.nickname AS parent_name,substr(p.message,1,100) AS parent_message,p.is_owner AS parent_owner
   FROM comments c LEFT JOIN comments p ON p.id=c.reply_to AND p.topic=c.topic AND p.hidden=0
-  WHERE c.topic=? AND c.hidden=0 AND c.id<? ORDER BY c.id DESC LIMIT 21`;
-function publicComment({is_owner,...item}){
+  WHERE c.topic=? AND c.hidden=0`;
+const pageSQL=visibleComments+' AND c.id<? ORDER BY c.id DESC LIMIT 21';
+async function previousParents(db,topic,items){
+  const seen=new Set(items.map(item=>item.id));
+  const ids=[...new Set(items.map(item=>item.reply).filter(ref=>ref?.nickname && !seen.has(ref.id)).map(ref=>ref.id))];
+  if(!ids.length)return [];
+  // Keep the page cursor on the 20 newest messages. Fetch their older ancestors
+  // separately, stopping at any hidden parent. UNION deduplicates shared paths.
+  const sql=`WITH RECURSIVE ancestors(id) AS (
+      SELECT id FROM comments WHERE topic=? AND hidden=0 AND id IN (${ids.map(()=>'?').join(',')})
+      UNION
+      SELECT c.reply_to FROM ancestors a JOIN comments c ON c.id=a.id
+        WHERE c.topic=? AND c.hidden=0 AND c.reply_to IS NOT NULL LIMIT 64
+    ) ${visibleComments} AND c.id IN (SELECT id FROM ancestors) ORDER BY c.id DESC`;
+  const {results}=await db.prepare(sql).bind(topic,...ids,topic,topic).all();
+  return results.map(withReply);
+}
+function publicComment({is_owner,github_id,github_login,...item}){
+  if(is_owner!==1 && github_id && github_login){
+    item.githubId=github_id;
+    item.githubLogin=github_login;
+  }
   return {...item,isOwner:is_owner===1};
 }
 function withReply({reply_to,parent_name,parent_message,parent_owner,...item}){
@@ -152,7 +174,8 @@ export default {
     if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
     const topic=url.searchParams.get('topic')||'';
     const wish=topic==='christmas/2026';
-    const action=url.searchParams.get('owner');
+    const publicLogin=url.searchParams.has('github');
+    const action=url.searchParams.get(publicLogin?'github':'owner');
     const moderate=url.searchParams.get('moderate');
     if((action!==null || moderate!==null) && req.method!=='POST')return error('方法不支持。',405);
     if(moderate!==null && (action!==null || wish || !['delete','restore'].includes(moderate) ||
@@ -172,26 +195,32 @@ export default {
         if(!Number.isSafeInteger(before)||before<1)return error('页码无效。');
         await initialize(env.DB);
         const {results}=await env.DB.prepare(pageSQL).bind(topic,before).all();
-        return send({items:results.slice(0,20).map(withReply),more:results.length>20});
+        const items=results.slice(0,20).map(withReply),more=results.length>20;
+        const parents=more?await previousParents(env.DB,topic,items):[];
+        return send(parents.length?{items,more,parents}:{items,more});
       }
       if(req.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return error('请求格式无效。',415);
       const length=req.headers.get('Content-Length');
       if(length!==null && !/^\d+$/.test(length))return error('请求长度无效。');
       if(Number(length)>maxBytes)return error('请求正文不能超过 8192 字节。',413);
       if(action!==null){
-        if(wish || !['start','poll','status','logout'].includes(action))return error('无效的登录操作。');
-        const result=await handleOwner(req,env,action);
+        if(wish || url.searchParams.getAll('owner').length+url.searchParams.getAll('github').length!==1 ||
+          !['start','poll','status','logout'].includes(action))return error('无效的登录操作。');
+        const result=await handleOwner(req,env,action,publicLogin);
         if(!result)return error('无效的登录操作。');
         const response=new Response(result.body,result);
         for(const [key,value] of Object.entries(headers))response.headers.set(key,value);
         return response;
       }
-      let owner=false;
+      let identity=null;
       if(moderate!==null || req.headers.has('Authorization')){
-        if(wish)return error('祝福墙不支持站主身份。');
-        owner=await isOwner(req,env)===true;
-        if(!owner)return error('站主登录已失效，请重新登录。',401);
+        if(wish)return error('祝福墙不支持登录身份。');
+        identity=await getIdentity(req,env);
+        if(!identity)return error('登录已失效，请重新登录。',401);
+        if(moderate!==null && identity.owner!==true)return error('只有站主可管理留言。',403);
       }
+      const owner=identity?.owner===true;
+      const visitor=owner?null:identity;
       // The platform holds a temporary rate-limit counter. No IP column or IP lookup API.
       const key=req.headers.get('CF-Connecting-IP')||'unknown';
       if(moderate===null && !(await env.POST_LIMIT.limit({key})).success)return error('留言太快了，请稍后再试。',429);
@@ -213,12 +242,15 @@ export default {
       const replyTo=data.replyTo??null;
       const invalidReply=()=>error('无法回复这条留言，请刷新后重试。');
       if(replyTo!==null && (!Number.isSafeInteger(replyTo)||replyTo<1))return invalidReply();
-      const nickname=owner?'shuijing':clean(data.nickname).replace(/\s+/g,' ')||'匿名访客';
+      const customName=clean(data.nickname).replace(/\s+/g,' ');
+      const useLogin=visitor && (!customName || customName===visitor.login);
+      const nickname=owner?'shuijing':useLogin?(reservedName(visitor.login)?'GitHub 访客':visitor.login):
+        customName||'匿名访客';
       const message=clean(data.message);
       if(wish) {
         const issue=validateWish(data,nickname,message);
         if(issue)return error(issue);
-      }else if(nickname.length>20||!message||message.length>1000)return error('昵称限 20 字，留言限 1 到 1000 字。');
+      }else if((!useLogin && nickname.length>20)||!message||message.length>1000)return error('昵称限 20 字，留言限 1 到 1000 字。');
       if(!owner && reservedName(nickname))return error('请换一个昵称。');
       if((message.match(/https?:\/\//ig)||[]).length>3)return error('请减少留言中的链接。');
       const avatarCount=wish?6:2147483648;
@@ -228,11 +260,11 @@ export default {
       await initialize(env.DB);
       const target=' FROM comments WHERE id=? AND topic=? AND hidden=0';
       const insert=env.DB.prepare(
-        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created,reply_to,is_owner) '+
-        'SELECT ?,?,?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS (SELECT 1'+target+')) AND NOT EXISTS '+
+        'INSERT INTO comments(topic,nickname,message,avatar,browser,region,created,reply_to,is_owner,github_id,github_login) '+
+        'SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS (SELECT 1'+target+')) AND NOT EXISTS '+
         '(SELECT id FROM comments WHERE topic=? AND message=? AND created>? LIMIT 1) RETURNING '+(wish?wishColumns:columns)
       ).bind(topic,nickname,message,avatar,wish?'':browser(req.headers.get('User-Agent')||''),wish?'':region(req.cf),now,
-        replyTo,owner?1:0,replyTo,replyTo,topic,topic,message,now-60000);
+        replyTo,owner?1:0,visitor?.githubId??null,visitor?.login??null,replyTo,replyTo,topic,topic,message,now-60000);
       // A D1 batch keeps the visible quote and the conditional write in one transaction.
       let item;
       if(replyTo!==null){

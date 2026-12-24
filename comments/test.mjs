@@ -239,7 +239,8 @@ test('Old databases retain rows and accept replies even with competing migration
     assert.equal(saved.status,201);
     assert.equal((await saved.json()).item.id,20);
     assert.equal(old.prepare('SELECT reply_to FROM comments WHERE id=20').get().reply_to,17);
-    assert.equal(attempts,race==='existing-replies'?1:2);
+    assert.equal(attempts,race==='existing-replies'?3:4);
+    assert.equal(old.prepare('SELECT count(*) AS n FROM comments WHERE github_id IS NULL AND github_login IS NULL').get().n,4);
     old.close();
   }
 });
@@ -267,6 +268,37 @@ test('Replies quote one level only and disappear from quotes on moderation or de
   assert.deepEqual(await read(),[{...nested,reply:{id:child.id}}]);
 });
 
+test('Older parents span page boundaries without repeating, disclosing hidden text or changing the cursor',async()=>{
+  const topic='notes/older-parents';
+  async function publish(message,replyTo){
+    const saved=await request({message,replyTo},topic);
+    assert.equal(saved.status,201);
+    return (await saved.json()).item;
+  }
+  const root=await publish('原始留言');
+  const child=await publish('父评论',root.id);
+  for(let i=0;i<22;i++)await publish('中间留言 '+i);
+  const one=await publish('第一条回复',child.id);
+  const two=await publish('第二条回复',child.id);
+  const read=async before=>(await request(null,topic,{before})).json();
+  const first=await read();
+  assert.equal(first.more,true);
+  assert.equal(first.items.length,20);
+  assert.deepEqual(first.items.slice(0,2),[two,one]);
+  assert.deepEqual(first.parents,[child,root]);
+  const next=await read(first.items.at(-1).id);
+  assert.equal(next.more,false);
+  assert.equal(next.items.length,6);
+  assert.deepEqual(next.items.slice(-2),[child,root]);
+  db.prepare('UPDATE comments SET hidden=1 WHERE id=?').run(root.id);
+  assert.deepEqual((await read()).parents,[{...child,reply:{id:root.id}}]);
+  db.prepare('UPDATE comments SET hidden=1 WHERE id=?').run(child.id);
+  const hidden=await read();
+  assert.equal(hidden.parents,undefined);
+  assert.deepEqual(hidden.items[0].reply,{id:child.id});
+  assert.doesNotMatch(JSON.stringify(hidden),/原始留言|父评论/);
+});
+
 test('Reject invalid, missing, foreign and wish targets without inserting a row',async()=>{
   const topic='notes/target';
   const {item}=await (await request({message:'另一篇'},'notes/other')).json();
@@ -289,13 +321,78 @@ test('No visitor-supplied fields, avatar or reserved nickname grant owner identi
     const result=await request({nickname,message:'不能冒充',isOwner:true},topic);
     assert.equal(result.status,400,nickname);
   }
-  const result=await request({nickname:'小明',message:'访客',isOwner:true,owner:true,is_owner:1,avatar:0},topic);
+  const result=await request({nickname:'小明',message:'访客',isOwner:true,owner:true,is_owner:1,avatar:0,
+    githubId:1,githubLogin:'spoof',github_id:1,github_login:'spoof'},topic);
   assert.equal(result.status,201);
   const {item}=await result.json();
   assert.equal(item.isOwner,false);
   assert.equal(item.nickname,'小明');
   assert.equal('is_owner' in item,false);
+  assert.doesNotMatch(JSON.stringify(item),/github/i);
   assert.equal(db.prepare('SELECT is_owner FROM comments WHERE id=?').get(item.id).is_owner,0);
+});
+
+test('GitHub authentication requires trusted, unambiguous JSON POSTs',async()=>{
+  const url=origin+'/api/comments?github=start';
+  assert.equal((await siteRequest({url})).status,405);
+  assert.equal((await siteRequest({url,body:'{}',headers:{origin}})).status,415);
+  assert.equal((await siteRequest({url,body:'{}',headers:{...jsonHeaders,origin:'https://other.example'}})).status,403);
+  for(const query of ['&owner=start','&github=poll','&moderate=delete','&topic='+wall,'oops'])
+    assert.equal((await siteRequest({url:url+query,body:'{}',headers:jsonHeaders})).status,400);
+});
+
+test('GitHub visitors use verified profiles on both routes and can reply but never moderate',async()=>{
+  const topic='notes/github';
+  const configured={...env,GITHUB_CLIENT_ID:'test'};
+  const token='c'.repeat(64),authorization='Bearer '+token;
+  const headers={...jsonHeaders,Authorization:authorization};
+  const primary=origin+'/api/comments',backup='https://comments.example/comments';
+  const call=(base,query,data={})=>worker.fetch(new Request(base+'?'+query,{
+    method:'POST',headers,body:JSON.stringify(data)
+  }),configured);
+  const opts={env:configured,authorization};
+  const login='an-example-github-user-with-a-long-name';
+  const hash=createHash('sha256').update(token).digest('hex');
+  assert.equal((await call(primary,'github=status')).status,401);
+  db.prepare('INSERT INTO github_sessions(hash,app,user_id,login,expires) VALUES(?,?,?,?,?)')
+    .run(hash,'test',12345,login,Date.now()+60000);
+  for(const base of [primary,backup]){
+    const status=await call(base,'github=status');
+    assert.equal(status.status,200);
+    assert.equal(status.headers.get('Cache-Control'),'no-store');
+    const profile=await status.json();
+    assert.equal(profile.owner,false);
+    assert.equal(profile.login,login);
+    assert.equal(profile.githubId,12345);
+    assert.equal((await call(base,'owner=status')).status,401);
+    assert.equal((await call(base,'owner=logout')).status,401);
+  }
+  const forged={isOwner:true,owner:true,githubId:2,githubLogin:'not-me',github_id:2,github_login:'not-me'};
+  const posted=await call(primary,'topic='+topic,{message:'登录后发表',...forged});
+  assert.equal(posted.status,201);
+  const {item}=await posted.json();
+  assert.equal(item.isOwner,false);
+  assert.equal(item.nickname,login);
+  assert.equal(item.githubLogin,login);
+  assert.equal(item.githubId,12345);
+  assert.doesNotMatch(JSON.stringify(item),/github_|not-me|Bearer|expiresIn|token/);
+  const {item:reply}=await (await request({message:'回复',nickname:'小伙伴',replyTo:item.id},topic,opts)).json();
+  assert.equal(reply.nickname,'小伙伴');
+  assert.equal(reply.githubLogin,login);
+  assert.equal(reply.githubId,12345);
+  assert.equal(reply.reply.id,item.id);
+  assert.equal(reply.isOwner,false);
+  for(const nickname of ['站主','shuijing','x'.repeat(21)])
+    assert.equal((await request({nickname,message:'假冒'},topic,opts)).status,400);
+  for(const base of [primary,backup]){
+    for(const action of ['delete','restore'])
+      assert.equal((await call(base,'topic='+topic+'&moderate='+action,{id:item.id})).status,403);
+  }
+  assert.equal((await request({message:'祝福'},wall,opts)).status,400);
+  assert.equal((await call(backup,'github=logout')).status,200);
+  assert.equal((await call(primary,'github=status')).status,401);
+  assert.equal((await request({message:'不能回落匿名'},topic,opts)).status,401);
+  assert.deepEqual((await (await request(null,topic)).json()).items,[reply,item]);
 });
 
 test('Owner endpoints require trusted JSON POST and support Authorization preflight',async()=>{

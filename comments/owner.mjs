@@ -10,6 +10,12 @@ const error = (message, status) => json({error:message}, status);
 const expired = () => error('授权码已失效，请重新登录。', 410);
 const unauthorized = () => error('请重新登录。', 401);
 const pending = interval => json({pending:true, interval});
+const ownerProfile = {owner:true,login:'shuijing',githubId:OWNER_ID};
+const validId = id => Number.isSafeInteger(id) && id > 0;
+const validLogin = login => typeof login === 'string' && /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(login);
+// Preserve pending owner challenges across this deployment, but never let a
+// client switch the purpose of an authorization between start and poll.
+const challengeHash = (challenge, publicLogin) => digest(publicLogin ? 'github:'+challenge : challenge);
 
 const databases = new WeakMap();
 async function initialize(db) {
@@ -19,25 +25,45 @@ async function initialize(db) {
         hash TEXT PRIMARY KEY, app TEXT NOT NULL, device TEXT NOT NULL,
         expires INTEGER NOT NULL, next_poll INTEGER NOT NULL, delay INTEGER NOT NULL)`),
       db.prepare(`CREATE TABLE IF NOT EXISTS owner_sessions(
-        hash TEXT PRIMARY KEY, app TEXT NOT NULL, expires INTEGER NOT NULL)`)
+        hash TEXT PRIMARY KEY, app TEXT NOT NULL, expires INTEGER NOT NULL)`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS github_sessions(
+        hash TEXT PRIMARY KEY, app TEXT NOT NULL, user_id INTEGER NOT NULL,
+        login TEXT NOT NULL, expires INTEGER NOT NULL)`)
     ]).catch(e => { databases.delete(db); throw e; }));
   }
   await databases.get(db);
 }
 
-async function session(request, env, remove = false) {
+async function session(request, env, publicLogin, remove = false) {
   const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('Authorization') || '')?.[1];
   if (!token || !env.GITHUB_CLIENT_ID) return null;
   await initialize(env.DB);
-  const condition = 'WHERE hash=? AND app=? AND expires>?';
-  const sql = remove ? 'DELETE FROM owner_sessions '+condition+' RETURNING expires'
-                     : 'SELECT expires FROM owner_sessions '+condition;
-  return env.DB.prepare(sql).bind(await digest(token), env.GITHUB_CLIENT_ID, Date.now()).first();
+  const hash = await digest(token);
+  const lookup = (table,fields) => {
+    const condition = 'WHERE hash=? AND app=? AND expires>?';
+    const sql = remove ? 'DELETE FROM '+table+' '+condition+' RETURNING '+fields
+                       : 'SELECT '+fields+' FROM '+table+' '+condition;
+    return env.DB.prepare(sql).bind(hash, env.GITHUB_CLIENT_ID, Date.now()).first();
+  };
+  // Legacy clients assume ANY accepted token grants moderation. Keep the
+  // original table strictly owner-only, even if an account changes its login.
+  let row = await lookup('owner_sessions','expires');
+  let profile = ownerProfile;
+  if (!row && publicLogin) {
+    row = await lookup('github_sessions','user_id,login,expires');
+    if (!row || !validId(row.user_id) || row.user_id===OWNER_ID || !validLogin(row.login)) return null;
+    profile = {owner:false,login:row.login,githubId:row.user_id};
+  }
+  if (!row) return null;
+  const expiresIn = Math.ceil((row.expires-Date.now())/1000);
+  return expiresIn > 0 ? {...profile,expiresIn} : null;
 }
 
 export async function isOwner(request, env) {
-  return Boolean(await session(request, env));
+  return Boolean(await session(request, env, false));
 }
+
+export const getIdentity = (request,env) => session(request,env,true);
 
 const exchangeURL = 'https://github.com/login/oauth/access_token';
 const deviceErrors = new Map([
@@ -53,7 +79,7 @@ function githubFailure(stage, e) {
 }
 
 async function github(url, fields, token) {
-  const headers = {Accept:'application/json', 'User-Agent':'shuijing-owner'};
+  const headers = {Accept:'application/json', 'User-Agent':'shuijing-comments'};
   if (fields) headers['Content-Type']='application/x-www-form-urlencoded';
   if (token) headers.Authorization = 'Bearer '+token;
   const response = await fetch(url, {
@@ -81,7 +107,7 @@ async function github(url, fields, token) {
   return data;
 }
 
-async function start(request, env) {
+async function start(request, env, publicLogin) {
   const key = 'owner:start:'+(request.headers.get('CF-Connecting-IP') || 'unknown');
   if (!(await env.POST_LIMIT.limit({key})).success) return error('登录请求过多，请稍后再试。',429);
   const {DB:db, GITHUB_CLIENT_ID:app} = env;
@@ -95,13 +121,14 @@ async function start(request, env) {
       || !(Number.isSafeInteger(data.interval) && data.interval > 0)) {
     return error('无法获取 GitHub 授权码。',502);
   }
-  const challenge = random(), hash = await digest(challenge);
+  const challenge = random(), hash = await challengeHash(challenge,publicLogin);
   const interval = data.interval, expiresIn = Math.min(900,data.expires_in);
   const now = Date.now();
-  try{await initialize(db)}catch{return error('站主登录表初始化失败。',503)}
+  try{await initialize(db)}catch{return error('登录服务暂时不可用。',503)}
   try{await db.batch([
     db.prepare('DELETE FROM owner_devices WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM owner_sessions WHERE expires<=?').bind(now),
+    db.prepare('DELETE FROM github_sessions WHERE expires<=?').bind(now),
     db.prepare('INSERT INTO owner_devices(hash,app,device,expires,next_poll,delay) VALUES(?,?,?,?,?,?)')
       .bind(hash,app,data.device_code,now+1000*expiresIn,now+1000*interval,interval)
   ])}catch{return error('暂时无法保存登录请求。',503)}
@@ -127,11 +154,11 @@ async function readChallenge(request) {
   catch { return null; }
 }
 
-async function poll(request, env) {
+async function poll(request, env, publicLogin) {
   const {DB:db, GITHUB_CLIENT_ID:app} = env;
   const challenge = await readChallenge(request);
   if (typeof challenge !== 'string' || !/^[a-f0-9]{64}$/.test(challenge)) return expired();
-  const hash = await digest(challenge);
+  const hash = await challengeHash(challenge,publicLogin);
   await initialize(db);
   const now = Date.now();
   // A negative next_poll means one request owns the exchange. Only a pending
@@ -169,25 +196,35 @@ async function poll(request, env) {
   } catch (e) {
     return githubFailure('核验账号',e);
   }
-  if (user.id !== OWNER_ID) return error('此 GitHub 账号不是站主。',403);
+  const id = typeof user.id === 'string' && /^[1-9]\d{0,15}$/.test(user.id) ? Number(user.id) : user.id;
+  if (!validId(id)) return error('无法核验 GitHub 账号。',502);
+  if (id !== OWNER_ID && !publicLogin) return error('此 GitHub 账号不是站主。',403);
+  if (id !== OWNER_ID && !validLogin(user.login)) return error('无法核验 GitHub 用户名。',502);
   if (Date.now() >= row.expires) return expired();
-  const token = random();
-  await db.prepare('INSERT INTO owner_sessions(hash,app,expires) VALUES(?,?,?)')
-    .bind(await digest(token),app,Date.now()+1000*SESSION_SECONDS).run();
-  return json({token, expiresIn:SESSION_SECONDS});
+  const token = random(), sessionHash = await digest(token), expires = Date.now()+1000*SESSION_SECONDS;
+  const profile = id === OWNER_ID ? ownerProfile : {owner:false,login:user.login,githubId:id};
+  if (profile.owner) {
+    await db.prepare('INSERT INTO owner_sessions(hash,app,expires) VALUES(?,?,?)')
+      .bind(sessionHash,app,expires).run();
+  } else {
+    await db.prepare('INSERT INTO github_sessions(hash,app,user_id,login,expires) VALUES(?,?,?,?,?)')
+      .bind(sessionHash,app,id,profile.login,expires).run();
+  }
+  return json({token,expiresIn:SESSION_SECONDS,...(publicLogin ? profile : {})});
 }
 
-export async function handleOwner(request, env, action) {
+export async function handleOwner(request, env, action, publicLogin = false) {
   try {
-    if (!env.GITHUB_CLIENT_ID) return error('站主登录尚未配置。',503);
+    if (!env.GITHUB_CLIENT_ID) return error('GitHub 登录尚未配置。',503);
     switch (action) {
-      case 'start': return await start(request, env);
-      case 'poll': return await poll(request, env);
+      case 'start': return await start(request, env, publicLogin);
+      case 'poll': return await poll(request, env, publicLogin);
       case 'status': {
-        const row = await session(request, env);
-        return row ? json({owner:true,expiresIn:Math.ceil((row.expires-Date.now())/1000)}) : unauthorized();
+        const identity = await session(request, env, publicLogin);
+        if (!identity) return unauthorized();
+        return json(publicLogin ? identity : {owner:true,expiresIn:identity.expiresIn});
       }
-      case 'logout': return await session(request, env, true) ? json({ok:true}) : unauthorized();
+      case 'logout': return await session(request, env, publicLogin, true) ? json({ok:true}) : unauthorized();
       default: return error('未知操作。',404);
     }
   } catch {

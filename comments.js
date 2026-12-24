@@ -224,6 +224,7 @@ draft.addEventListener('focus',()=>openGallery(false));
 // Keep unfinished text in this tab only. Never replay a write after a timeout.
 const draftKey='sj:draft:'+area.dataset.topic;
 const parentKey=draftKey+':parent';
+const composerHome=form.parentElement;
 const banner=make('div','sj-reply-context'),preview=make('div','sj-reply-body');
 const targetName=make('strong'),snippet=make('p'),cancelReply=make('button','sj-cancel-reply','取消回复');
 cancelReply.type='button';
@@ -235,17 +236,20 @@ function excerpt(message){
   const chars=Array.from((message||'').replace(/\s+/g,' ').trim());
   return chars.length>90?chars.slice(0,90).join('')+'…':chars.join('');
 }
-function replyMode(target){
+function replyMode(target,row=null){
   responding=target;
   banner.hidden=!target;
   targetName.textContent=target?'回复 @'+target.nickname:'';
   snippet.textContent=target?excerpt(target.message):'';
   send.textContent=target?'发表回复':'发表评论';
+  // Move the same form (including its draft, picker and submit handler).
+  if(row)row.after(form);
+  else if(!target&&composerHome&&form.parentElement!==composerHome)composerHome.append(form);
 }
 function address(target){
   if(send.disabled)return;
   result.textContent='';
-  replyMode(target);saveDraft();
+  replyMode(target,target&&records.get(target.id)?.row);saveDraft();
   form.scrollIntoView?.({block:'center',behavior:'instant'});
   draft.focus({preventScroll:true});
 }
@@ -383,68 +387,96 @@ function dismiss(e){if(!panel.hidden&&!picker.contains(e.target))closePicker()}
 document.addEventListener('pointerdown',dismiss);
 document.addEventListener('focusin',dismiss);
 
-// Anonymous reading stays independent of the owner session.
+// Reading stays anonymous. Only the server can grant a commenter a role.
 const login=area.querySelector('.sj-login'), authPanel=area.querySelector('.sj-owner-panel');
 const undo=area.querySelector('.sj-undo'), identity=form.querySelector('.sj-identity');
 const tip=form.querySelector('#sj-avatar-tip'), nick=form.elements.nickname;
-const ownerKey='sj:owner:v1', records=new Map(), removed=new Set();
+const ownerKey='sj:owner:v1', sessionKey='sj:github:v1', records=new Map(), removed=new Set();
 const canLogin=login && area.dataset.ownerAvatar && location.origin==='https://shuijing.win';
 const trusted=url=>(url.origin==='https://shuijing.win'&&url.pathname==='/api/comments') ||
   (url.origin==='https://shuijing-comments-edge.pages.dev'&&url.pathname==='/comments');
 const badge=()=>make('span','sj-badge','站主');
 const myBadge=badge();
-let token='', guestName='', epoch=0, timer, undoTimer, changing=false;
+const defaultPlaceholder=nick.placeholder;
+let token='', owner=false, guestName='', epoch=0, timer, undoTimer, changing=false;
+function validAccount(id,handle){
+  return Number.isSafeInteger(id)&&id>0&&typeof handle==='string'&&/^[a-z0-9][a-z0-9-]{0,38}$/i.test(handle);
+}
+function githubFace(id,fallback){
+  const img=make('img','sj-face sj-github-face');
+  img.alt='';img.decoding='async';img.loading='lazy';img.referrerPolicy='no-referrer';
+  img.onerror=()=>img.replaceWith(face(fallback));
+  img.src='https://avatars.githubusercontent.com/u/'+id+'?s=96&v=4';
+  return img;
+}
+function githubLink(handle){
+  const a=make('a','sj-github','@'+handle);
+  a.href='https://github.com/'+handle;
+  a.target='_blank';
+  a.rel='noopener noreferrer';
+  a.title='已通过 GitHub 登录 · 打开 @'+handle+' 的主页';
+  a.setAttribute('aria-label',a.title);
+  return a;
+}
 function ownerFace(){
   const img=make('img','sj-face sj-owner-face');
   img.alt='';img.src=area.dataset.ownerAvatar;
   return img;
 }
-function setSession(value){
+function setSession(value,account={}){
   if(!canLogin)return;
+  if(value&&account.owner!==true&&!(account.owner===false&&validAccount(account.githubId,account.login)))throw new Error();
   if(value&&!token)guestName=nick.value;
   if(token&&!value)nick.value=guestName;
   token=value;
   const active=Boolean(value);
-  login.textContent=active?'退出站主':'站主登录';
+  owner=active&&account.owner===true;
+  login.textContent=active?'退出登录':'GitHub 登录';
   login.disabled=false;
-  nick.readOnly=active;
-  identity.classList.toggle('is-owner',active);
-  myBadge.hidden=!active;
-  tip.textContent=active?'以站主身份发表':'点击头像随机更换';
+  nick.readOnly=owner;
+  nick.placeholder=active&&!owner?account.login:defaultPlaceholder;
+  identity.classList.toggle('is-owner',owner);
+  myBadge.hidden=!owner;
+  tip.textContent=owner?'以站主身份发表':active?'将公开显示 GitHub 账号 @'+account.login:'点击头像随机更换';
   shuffle.disabled=browse.hidden=active;
-  shuffle.setAttribute('aria-label',active?'站主专属头像':'随机换个头像');
+  shuffle.setAttribute('aria-label',owner?'站主专属头像':active?'GitHub 头像':'随机换个头像');
   if(active){
-    nick.value='shuijing';
+    nick.value=owner?'shuijing':account.login.length<=20?account.login:'';
     openGallery(false);
-    shuffle.replaceChildren(ownerFace());
-    shuffle.title='站主专属头像';
+    shuffle.replaceChildren(owner?ownerFace():githubFace(account.githubId,seed));
+    shuffle.title=owner?'站主专属头像':'GitHub 头像';
   }else{
     selectFace(faceIndex(seed));
+  }
+  if(!owner){
     undo.hidden=true;
     clearTimeout(undoTimer);
   }
   for(const record of records.values())actionsFor(record);
 }
 function revokeLocal(current){
-  try{if(localStorage.getItem(ownerKey)===current)localStorage.removeItem(ownerKey)}catch{}
+  try{
+    for(const key of [sessionKey,ownerKey])if(localStorage.getItem(key)===current)localStorage.removeItem(key);
+  }catch{}
   if(current===token)setSession('');
 }
-function ownerRequest(action,body={},session=''){
+function githubRequest(action,body={},session=''){
   const url=new URL(preferred);
   if(!trusted(url))throw new Error();
-  url.searchParams.set('owner',action);
+  url.searchParams.set('github',action);
   return api(url,body,14000,session);
 }
 function stopLogin(){
   ++epoch;
   clearTimeout(timer);
+  if(!changing)send.disabled=false;
   authPanel.hidden=true;
   authPanel.replaceChildren();
   login.disabled=false;
 }
 async function signIn(){
   const run=++epoch;
-  login.disabled=true;
+  login.disabled=send.disabled=true;
   const cancel=control('取消');
   cancel.onclick=stopLogin;
   authPanel.hidden=false;
@@ -453,20 +485,26 @@ async function signIn(){
   const fail=e=>{
     if(epoch!==run)return;
     stopLogin();
-    result.textContent=e.messageForReader||'站主验证暂时不可用，请稍后重试。';
+    result.textContent=e.messageForReader||'GitHub 登录暂时不可用，你仍可匿名评论。';
   };
   try{
     if(secondary && reading)await reading.catch(()=>{});
     if(epoch!==run)return;
-    const data=await ownerRequest('start');
+    const data=await githubRequest('start');
     if(epoch!==run)return;
     if(!data.userCode||!data.challenge||!(data.interval>0&&data.expiresIn>0))throw new Error();
-    const link=make('a','','在 GitHub 验证 ↗');
+    const link=make('a','','前往 GitHub 授权 ↗');
     link.href='https://github.com/login/device';
     link.target='_blank';
     link.rel='noopener noreferrer';
-    authPanel.replaceChildren(make('p','','仅供站主使用。在 GitHub 输入下方设备码，授权后回到本页。请勿分享设备码。'),
-      make('code','',data.userCode),link,cancel);
+    const copy=control('复制设备码','sj-copy');
+    copy.onclick=async()=>{
+      try{await navigator.clipboard.writeText(data.userCode);copy.textContent='已复制'}
+      catch{copy.textContent='请手动复制'}
+    };
+    authPanel.replaceChildren(make('p','','在 GitHub 输入本次设备码，授权后回到此页即可。请勿分享设备码。'),
+      make('code','',data.userCode),copy,link,cancel,
+      make('small','','仅验证公开身份。发表后会显示 GitHub 账号和头像，也可以取消并匿名评论。'));
     const until=Date.now()+1000*data.expiresIn;
     let delay=data.interval;
     const schedule=()=>{timer=setTimeout(poll,Math.max(5,delay)*1000+500)};
@@ -474,17 +512,17 @@ async function signIn(){
       if(run!==epoch)return;
       if(Date.now()>=until)return fail({messageForReader:'设备码已过期，请重新登录。'});
       try{
-        const answer=await ownerRequest('poll',{challenge:data.challenge});
+        const answer=await githubRequest('poll',{challenge:data.challenge});
         if(epoch!==run){
-          if(answer.token)ownerRequest('logout',{},answer.token).catch(()=>{});
+          if(answer.token)githubRequest('logout',{},answer.token).catch(()=>{});
           return;
         }
         if(answer.pending){delay=answer.interval||delay;schedule();return}
         if(!/^[a-f0-9]{64}$/.test(answer.token||''))throw new Error();
+        setSession(answer.token,answer);
         stopLogin();
-        setSession(answer.token);
-        try{localStorage.setItem(ownerKey,answer.token)}catch{}
-        result.textContent='已验证站主身份。';
+        try{localStorage.setItem(sessionKey,answer.token);localStorage.removeItem(ownerKey)}catch{}
+        result.textContent=owner?'已验证站主身份。':'已登录 GitHub @'+answer.login+'，可修改显示昵称。';
       }catch(e){fail(e)}
     }
     schedule();
@@ -494,20 +532,20 @@ async function restoreSession(saved){
   if(!/^[a-f0-9]{64}$/.test(saved||''))return;
   const run=++epoch;
   login.disabled=true;
-  login.textContent='验证站主…';
+  login.textContent='正在登录…';
   send.disabled=true;
   try{
     if(secondary && reading)await reading.catch(()=>{});
-    const answer=await ownerRequest('status',{},saved);
-    if(epoch===run&&answer.owner===true)setSession(saved);
+    const answer=await githubRequest('status',{},saved);
+    if(epoch===run)setSession(saved,answer);
   }catch(e){
     if(epoch!==run)return;
     if(e.status===401)revokeLocal(saved);
-    result.textContent='未能验证站主身份，当前为访客。请重新登录后再以站主身份发言。';
+    result.textContent=e.status===401?'登录已过期，请重新登录或匿名评论。':'暂时无法验证登录状态，当前为匿名访客。';
   }finally{
     if(epoch===run){
       send.disabled=login.disabled=false;
-      if(!token)login.textContent='站主登录';
+      if(!token)login.textContent='GitHub 登录';
     }
   }
 }
@@ -515,6 +553,7 @@ if(canLogin){
   myBadge.hidden=true;
   nick.after(myBadge);
   login.hidden=false;
+  login.textContent='GitHub 登录';
   login.onclick=async()=>{
     if(send.disabled||changing)return;
     if(!token)return signIn();
@@ -523,22 +562,23 @@ if(canLogin){
     revokeLocal(current);
     login.disabled=true;
     try{
-      await ownerRequest('logout',{},current);
-      result.textContent='已退出站主身份。';
+      await githubRequest('logout',{},current);
+      result.textContent='已退出登录，可继续匿名评论。';
     }catch(e){
-      result.textContent=e.status===401?'已退出站主身份。':'已在本机退出，服务器未确认注销。';
+      result.textContent=e.status===401?'已退出登录。':'已在本机退出，服务器未确认注销。';
     }finally{login.disabled=false}
   };
   window.addEventListener('storage',e=>{
-    if(token && (e.key===ownerKey||e.key===null) && e.newValue!==token)setSession('');
+    if(token && (e.key===sessionKey||e.key===ownerKey||e.key===null) &&
+       (e.key===null||e.oldValue===token||e.newValue&&e.newValue!==token))setSession('');
   });
 }
 function actionsFor(record,confirming=false){
   const {actions,reply,item}=record;
   actions.replaceChildren(reply);
-  if(!token)return;
+  if(!owner)return;
   const remove=control(confirming?'确认删除':'删除','sj-delete');
-  remove.onclick=()=>{if(!changing && !send.disabled && token){
+  remove.onclick=()=>{if(!changing && !send.disabled && owner){
     if(confirming)moderate(record,'delete',remove);
     else actionsFor(record,true);
   }};
@@ -552,6 +592,8 @@ function actionsFor(record,confirming=false){
 function quoteFor({quote,item}){
   if(!quote)return;
   const ref=item.reply;
+  quote.hidden=records.has(ref.id)&&!removed.has(ref.id);
+  if(quote.hidden){quote.replaceChildren();return}
   if(!ref.nickname||removed.has(ref.id)){
     quote.replaceChildren(make('span','','原评论已不可见'));
     return;
@@ -560,7 +602,7 @@ function quoteFor({quote,item}){
   if(ref.isOwner===true)quote.prepend(badge());
 }
 async function moderate(record,action,button){
-  if(!token||changing||send.disabled)return;
+  if(!owner||changing||send.disabled)return;
   const id=record.item.id, current=token;
   const url=new URL(preferred);
   if(!trusted(url))return;
@@ -577,7 +619,7 @@ async function moderate(record,action,button){
     for(const other of records.values())if(other.item.reply?.id===id)quoteFor(other);
     if(!more.disabled)state.textContent=known.size>removed.size||!more.hidden?'':'还没有留言。';
     clearTimeout(undoTimer);
-    undo.hidden=!deleting||!token;
+    undo.hidden=!deleting||!owner;
     if(deleting){
       const restore=control('撤销删除');
       restore.onclick=()=>moderate(record,'restore',restore);
@@ -616,16 +658,28 @@ const when=new Intl.DateTimeFormat('zh-CN',{
   year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false
 });
 const known=new Set();
+const replies=new Map();
+function showReplies(parent){
+  const group=replies.get(parent.item.id);
+  if(!group)return;
+  // IDs are monotonically increasing. A reply may arrive on an earlier page.
+  group.sort((a,b)=>a.item.id-b.item.id);
+  for(const child of group)quoteFor(child);
+  parent.children.replaceChildren(...group.map(child=>child.branch));
+}
 function render(item,prepend=false){
   if(known.has(item.id))return;
   known.add(item.id);
-  if(responding?.id===item.id)replyMode(item);
+  const branch=make('div','sj-branch');
   const row=make('article','sj-message'), body=make('div'), children=make('div','sj-children');
+  branch.append(row,children);
   row.id='comment-'+item.id;
   const title=make('div','sj-author'),date=make('time','',when.format(item.created));
   date.dateTime=new Date(item.created).toISOString();
   title.append(make('strong','',item.nickname));
+  const verified=item.isOwner!==true&&validAccount(item.githubId,item.githubLogin);
   if(item.isOwner===true)title.append(badge());
+  else if(verified)title.append(githubLink(item.githubLogin));
   title.append(date);
   const tags=[item.browser,item.region?'IP 属地 '+item.region:''].filter(Boolean);
   body.append(title);
@@ -638,23 +692,23 @@ function render(item,prepend=false){
   reply.onclick=()=>address(item);
   if(tags.length)line.append(make('small','',tags.join(' · ')));
   const actions=make('div','sj-actions');
-  const record={actions,reply,quote,row,item,children};
+  const record={actions,reply,quote,row,item,children,branch};
   records.set(item.id,record);
   quoteFor(record);
   actionsFor(record);
-  line.append(actions);body.append(line,children);
-  row.append(item.isOwner===true?ownerFace():face(item.avatar),body);
-  // Replies are displayed directly below their parent, including nested replies.
-  // If a reply arrives before its parent due to newest-first pagination, move it
-  // into the parent's thread as soon as that parent is rendered.
-  const parent= item.reply?.id ? records.get(item.reply.id) : null;
-  if(parent) parent.children.append(row);
-  else if(prepend) list.prepend(row);
-  else list.append(row);
-  for(const child of records.values()){
-    if(child.item.reply?.id===item.id && child.row.parentElement===list)
-      children.append(child.row);
+  line.append(actions);body.append(line);
+  row.append(item.isOwner===true?ownerFace():verified?githubFace(item.githubId,item.avatar):face(item.avatar),body);
+  const parentId=item.reply?.id;
+  if(Number.isSafeInteger(parentId)&&parentId>0&&parentId<item.id){
+    if(!replies.has(parentId))replies.set(parentId,[]);
+    replies.get(parentId).push(record);
   }
+  const parent=parentId<item.id&&records.get(parentId);
+  if(parent)showReplies(parent);
+  else if(prepend)list.prepend(branch);
+  else list.append(branch);
+  showReplies(record);
+  if(responding?.id===item.id)replyMode(item,row);
 }
 
 let before=0, retryRead=false, reading;
@@ -684,6 +738,7 @@ async function load() {
     reading=readThread(before);
     const page=await reading;
     for(const item of page.items)render(item);
+    for(const item of page.parents||[])render(item);
     if(page.items.length)before=page.items[page.items.length-1].id;
     state.textContent=known.size?'':'还没有留言。';
     more.hidden=!page.more;
@@ -718,6 +773,7 @@ form.addEventListener('submit',async e=>{
     if(draft.value===data.message){draft.value='';replyMode(null);saveDraft();if(!token)newFace()}
     state.textContent='';
     result.textContent=parent?'回复已发表。':'已发表。';
+    if(parent)records.get(item.id)?.row.scrollIntoView?.({block:'nearest'});
   }catch(err){
     if(err.status===401&&session)revokeLocal(session);
     result.textContent=err.messageForReader||'未收到发表确认，文字已保留。请先重新加载留言，确认后再试。';
@@ -734,6 +790,6 @@ if('IntersectionObserver' in window){
   io.observe(area);
 }else load();
 if(canLogin){
-  try{restoreSession(localStorage.getItem(ownerKey))}catch{}
+  try{restoreSession(localStorage.getItem(sessionKey)||localStorage.getItem(ownerKey))}catch{}
 }
 })();

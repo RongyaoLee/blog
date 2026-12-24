@@ -144,10 +144,10 @@ def comments(path,root):
     topic = path.strip('/')
     return f'''<section id="comments" class="comments" data-topic="{esc(topic)}" data-api="{esc(api)}" data-secondary="{secondary}" data-portraits="{root}{portraits}" data-owner-avatar="{root}{owner_avatar}" data-extras="{root}{extras}" data-anime="{root}{anime}" data-special="{root}{special}" aria-label="评论区">
 <div class="sj-titlebar"><h2 class="sj-title">{"留言板" if topic == "notes/guestbook" else "评论"}</h2>
-<button hidden type="button" class="sj-login">站主登录</button></div>
+<button hidden type="button" class="sj-login">GitHub 登录</button></div>
 <div hidden role="status" class="sj-owner-panel"></div>
 <noscript>请启用 JavaScript 查看评论。</noscript>
-<form hidden>
+<div class="sj-composer"><form hidden>
 <div class="sj-box">
   <div class="sj-head">
   <button type="button" class="sj-shuffle" aria-label="随机换个头像" aria-describedby="sj-avatar-tip" title="点击头像可更换"></button>
@@ -163,11 +163,11 @@ def comments(path,root):
   <textarea name="message" placeholder="写下你的想法…" aria-label="评论内容" required maxlength="1000" rows="3"></textarea>
 </div>
 <div class="sj-foot">
-  <small>无需登录。留言会公开显示浏览器版本和大致 IP 属地，完整 IP 不公开。</small>
+  <small>可匿名评论。评论会显示浏览器版本和大致 IP 属地，不公开完整 IP。</small>
   <button type="submit" class="sj-post">发表评论</button>
 </div>
 <div class="sj-result" role="status"></div>
-</form>
+</form></div>
 <div hidden role="status" class="sj-undo"></div>
 <div class="thread"></div>
 <div role="status" class="sj-notice"></div>
@@ -332,7 +332,8 @@ def policy(html):
     directives = [
         "default-src 'self'", "base-uri 'none'", "object-src 'none'", "frame-src 'none'",
         "form-action 'self'", "script-src " + ' '.join(sorted(allowed)),
-        "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https://*.zhimg.com",
+        "style-src 'self' 'unsafe-inline'", "img-src 'self' data: https://*.zhimg.com"
+        + (" https://avatars.githubusercontent.com" if 'class="comments" data-topic=' in html else ""),
         "connect-src 'self'" + (' ' + (secondary or api) if api and 'data-topic=' in html else ''),
     ]
     return '<meta http-equiv="Content-Security-Policy" content="' + '; '.join(directives) + '">'

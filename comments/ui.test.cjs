@@ -18,19 +18,41 @@ class Element extends EventTarget {
     this.className = [...classes].join(' ');
   }};
   children = []; style = {}; dataset = {}; value = ''; textContent = '';
-  disabled = false; hidden = false; draws = [];
+  disabled = false; hidden = false; readOnly = false; draws = [];
   constructor(tag) { super(); this.tag = tag; }
-  append(...nodes) {
-    for(const node of nodes) if (node instanceof Element) node.parentElement=this;
-    this.children.push(...nodes);
+  get firstChild() { return this.children[0] ?? null; }
+  get firstElementChild() { return this.firstChild; }
+  get parentNode() { return this.parentElement; }
+  insertBefore(node,ref) {
+    if (node===ref) return node;
+    if (node instanceof Element) {
+      for (let p=this;p;p=p.parentElement) if (p===node) throw Error('Cyclic comment tree');
+      node.remove();
+      node.parentElement=this;
+    }
+    const i = ref==null ? this.children.length : this.children.indexOf(ref);
+    if (i<0) throw Error('Reference node not in parent');
+    this.children.splice(i,0,node);
+    return node;
   }
-  prepend(...nodes) { this.children.unshift(...nodes); }
-  replaceChildren(...nodes) { this.children = []; this.textContent=''; this.append(...nodes); }
+  append(...nodes) { for (const node of nodes) this.insertBefore(node,null); }
+  prepend(...nodes) { for (const node of nodes.reverse()) this.insertBefore(node,this.firstChild); }
+  replaceChildren(...nodes) {
+    for (const old of [...this.children]) if(old instanceof Element) old.remove();
+    this.children = []; this.textContent=''; this.append(...nodes);
+  }
   remove() {
     if (this.parentElement) this.parentElement.children=this.parentElement.children.filter(n=>n!==this);
+    this.parentElement=null;
   }
   setAttribute(name, value) { this[name] = value; }
-  after() {}
+  after(...nodes) {
+    const p=this.parentElement;
+    if(!p)return;
+    const next=p.children[p.children.indexOf(this)+1];
+    for(const node of nodes)p.insertBefore(node,next);
+  }
+  replaceWith(node) { this.after(node); this.remove(); }
   scrollIntoView() {}
   focus() { this.dispatchEvent(new Event('focus')); }
   click() { if (!this.disabled) this.onclick?.(); }
@@ -59,7 +81,8 @@ function page(topic, hasBackup = false, local = new Map()) {
   gallery.hidden = form.hidden = more.hidden = true;
   const login = new Element('button'), panel = new Element(), undo = new Element();
   const identity = new Element(), tip = new Element();
-  panel.hidden = undo.hidden = true;
+  login.textContent = 'GitHub 登录';
+  login.hidden = panel.hidden = undo.hidden = true;
   area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp',anime:'anime.webp',special:'special.webp',ownerAvatar:'owner.webp'};
   if (hasBackup) area.dataset.secondary = secondary;
   document.querySelector = key => key === '.comments[data-api]' ? area : null;
@@ -69,6 +92,11 @@ function page(topic, hasBackup = false, local = new Map()) {
   form.querySelector = key => ({'.sj-shuffle':shuffle,'[type="submit"]':send,'.sj-browse':browse,'#sj-avatars':gallery,'.sj-styles':styles,
     '.sj-identity':identity,'#sj-avatar-tip':tip})[key];
   form.elements = {message,nickname:new Element(),website:new Element()};
+  identity.append(form.elements.nickname,tip);
+  form.append(shuffle,identity,browse,styles,gallery,message,send,result);
+  const composer=new Element('div');
+  composer.append(form);
+  area.append(login,panel,composer,undo,list,notice,more);
   class FormData {
     constructor(f) { return Object.entries(f.elements).map(([k,v]) => [k,v.value]); }
   }
@@ -88,7 +116,9 @@ function page(topic, hasBackup = false, local = new Map()) {
         assert.ok(hasBackup);
         assert.equal(url.origin,secondary);
       }
-      if (!url.searchParams.has('owner')) assert.equal(url.searchParams.get('topic'),topic);
+      assert.ok(!url.searchParams.has('owner'));
+      if (!url.searchParams.has('github')) assert.equal(url.searchParams.get('topic'),topic);
+      if (!options.body) assert.equal(new Headers(options.headers).has('authorization'),false);
       assert.equal(url.pathname,local ? '/api/comments' : '/comments');
       assert.equal(options.mode,local ? 'same-origin' : 'cors');
       assert.equal(options.redirect,'error');
@@ -102,16 +132,16 @@ function page(topic, hasBackup = false, local = new Map()) {
     setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
   }, {filename:'comments.js'});
   assert.equal(form.hidden,false);
-  const reads = calls.filter(c => !c.url.searchParams.has('owner'));
+  const reads = calls.filter(c => !c.url.searchParams.has('github'));
   assert.equal(reads.length,1);
   assert.equal(reads[0].method,'GET');
   assert.equal(reads[0].url.origin,primary);
-  if(!local.has('sj:owner:v1')) assert.equal(calls.length,1);
+  if(!local.has('sj:owner:v1')&&!local.has('sj:github:v1')) assert.equal(calls.length,1);
   verifyRoutes();
   assert.match(notice.textContent,/读取|加载/);
   const submit = () => form.dispatchEvent(new Event('submit',{cancelable:true}));
   return {window,form,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes,
-    login,panel,undo,identity,tip};
+    login,panel,undo,identity,tip,composer};
 }
 async function check(topic,offline) {
   const p = page(topic);
@@ -194,7 +224,7 @@ async function check(topic,offline) {
   await tick();
   assert.match(p.result.textContent,/已发表|成功/);
   assert.equal(p.list.children.length,1);
-  assert.equal(portrait(p.list.children[0]),selected);
+  assert.equal(portrait(rowFor(p,1)),selected);
   assert.equal(p.message.value,'');
   assert.equal(page(topic).message.value,'');
   p.verifyRoutes();
@@ -248,6 +278,29 @@ function findClass(root,name) {
 function contents(node) {
   return typeof node === 'string' ? node : node.textContent + node.children.map(contents).join('');
 }
+function rowsIn(node) {
+  if (node.className?.split(' ').includes('sj-message')) return [node];
+  return (node.children || []).flatMap(rowsIn);
+}
+function rowFor(p,id) {
+  const rows=rowsIn(p.list).filter(row=>row.id==='comment-'+id);
+  assert.equal(rows.length,1,'Expected one copy of comment '+id);
+  return rows[0];
+}
+function under(p,id,parent) {
+  const row=rowFor(p,id), branch=row.parentElement;
+  assert.ok(branch.className.split(' ').includes('sj-branch'));
+  if (!parent) assert.equal(branch.parentElement,p.list);
+  else {
+    const siblings=branch.parentElement;
+    assert.ok(siblings.className.split(' ').includes('sj-children'));
+    assert.equal(siblings.parentElement,rowFor(p,parent).parentElement);
+    assert.ok(!siblings.hidden && !branch.hidden);
+    const quote=findClass(row,'sj-quote');
+    assert.ok(!quote || (quote.hidden && !contents(quote)),'Avoid repeating loaded parent text');
+  }
+  return row;
+}
 async function checkReplies() {
   const topic = 'notes/replies';
   const parent = {id:11,nickname:'测试',message:'第一句',created:Date.now(),avatar:2};
@@ -259,6 +312,12 @@ async function checkReplies() {
   const inactive = p => {
     assert.ok(!context(p) || context(p).hidden);
     assert.notEqual(p.send.textContent,'发表回复');
+    assert.equal(p.form.parentElement,p.composer);
+  };
+  const inline = (p,id) => {
+    const row=rowFor(p,id), branch=row.parentElement;
+    assert.equal(branch.children[branch.children.indexOf(row)+1],p.form);
+    assert.equal(p.composer.children.length,0);
   };
   function type(p,value) {
     p.message.value = value;
@@ -279,6 +338,7 @@ async function checkReplies() {
   const reply = findClass(p.list,'sj-reply');
   reply.click();
   active(p);
+  inline(p,11);
   assert.match(contents(context(p)),/回复 @测试/);
   assert.match(contents(context(p)),/第一句/);
   p.window.dispatchEvent(new Event('pagehide'));
@@ -315,6 +375,7 @@ async function checkReplies() {
   assert.equal(restored.message.value,'第二句');
   restored.calls[0].reply({items:[parent],more:false});
   await tick();
+  inline(restored,11);
   assert.match(contents(context(restored)),/第一句/);
   const retry = post(restored);
   assert.equal(retry.body.replyTo,11);
@@ -323,51 +384,117 @@ async function checkReplies() {
   inactive(restored);
   assert.equal(restored.message.value,'');
   inactive(page(topic));
-  const row = restored.list.children[0];
-  const quote = contents(findClass(row,'sj-quote'));
-  assert.match(quote,/测试/);
-  assert.match(quote,/第一句/);
+  assert.equal(restored.list.children.length,1);
+  under(restored,11);
+  const row = under(restored,13,11);
+  assert.match(contents(row),/第二句/);
 
   findClass(row,'sj-reply').click();
   active(restored);
+  inline(restored,13);
   type(restored,'第三句');
   const nested = post(restored);
   assert.equal(nested.body.replyTo,13);
-  nested.reply({item:{...nested.body,id:14,created:Date.now(),reply:{id:13}}});
+  nested.reply({item:{...nested.body,id:14,created:Date.now(),reply:{id:13,nickname:'访客',message:'第二句'}}});
   await tick();
-  assert.match(contents(findClass(restored.list.children[0],'sj-quote')),/原评论已不可见/);
+  assert.equal(restored.list.children.length,1);
+  assert.match(contents(under(restored,14,13)),/第三句/);
   inactive(restored);
   type(restored,'新的普通评论');
   const next = post(restored);
   assert.ok(!Object.hasOwn(next.body,'replyTo'));
   next.reply({item:{...next.body,id:15,created:Date.now()}});
   await tick();
+  assert.equal(restored.list.children.length,2);
+  under(restored,15);
+  under(restored,14,13);
   p.verifyRoutes();
   restored.verifyRoutes();
-  console.log('PASS replies: cancel, topic-scoped recovery, quote, nested reply, hidden parent, reset');
+  console.log('PASS replies: cancel, topic-scoped recovery, direct and nested replies, reset');
+}
+async function checkPagination() {
+  const entry=(id,message,reply)=>({id,nickname:'访客'+id,message,created:Date.now()+id,avatar:3,reply});
+  const parent=entry(31,'主楼'), first=entry(32,'先回',parent), second=entry(33,'后回',parent);
+  const nested=entry(34,'继续回复',first);
+  const p=page('notes/pages');
+  p.calls[0].reply({items:[nested,second,first],more:true});
+  await tick();
+  assert.match(contents(p.list),/主楼/);
+  under(p,34,32);
+  p.more.click();
+  assert.equal(p.calls.at(-1).url.searchParams.get('before'),'32');
+  p.calls.at(-1).reply({items:[parent],more:false});
+  await tick();
+  assert.equal(p.list.children.length,1);
+  under(p,31);
+  under(p,32,31); under(p,33,31); under(p,34,32);
+  assert.deepEqual(rowsIn(p.list).map(r=>r.id),['comment-31','comment-32','comment-34','comment-33']);
+  // An ancestor included for context must not consume the page cursor, or duplicate later.
+  const q=page('notes/parents');
+  q.calls[0].reply({items:[nested,second],parents:[first,parent],more:true});
+  await tick();
+  assert.equal(q.list.children.length,1);
+  under(q,32,31); under(q,33,31); under(q,34,32);
+  q.more.click();
+  assert.equal(q.calls.at(-1).url.searchParams.get('before'),'33');
+  q.calls.at(-1).reply({items:[first,parent],more:false});
+  await tick();
+  assert.deepEqual(rowsIn(q.list).map(r=>r.id),['comment-31','comment-32','comment-34','comment-33']);
+  const hidden=page('notes/removed');
+  hidden.calls[0].reply({items:[entry(35,'仍可见的回复',{id:31})],more:false});
+  await tick();
+  assert.match(contents(rowFor(hidden,35)),/仍可见的回复/);
+  assert.match(contents(hidden.list),/原评论已不可见/);
+  console.log('PASS threads: newest-first pages, ancestors, chronological siblings, deduplication, removed parents');
+}
+const key='sj:github:v1', oldKey='sj:owner:v1', token='ab'.repeat(32), challenge='cd'.repeat(32);
+function request(p,action) {
+  const param = ['delete','restore'].includes(action) ? 'moderate' : 'github';
+  const matches = p.calls.filter(c => c.url.searchParams.get(param)===action);
+  assert.equal(matches.length,1,action);
+  const c = matches[0];
+  assert.equal(c.method,'POST');
+  assert.equal(c.url.origin,primary);
+  assert.ok(!c.url.href.includes(token) && !c.url.href.includes(challenge));
+  assert.ok(!c.options.body.includes(token));
+  const authorization = new Headers(c.options.headers).get('authorization');
+  assert.equal(authorization,['start','poll'].includes(action) ? null : 'Bearer '+token);
+  return c;
+}
+async function logIn(p,local,identity) {
+  assert.equal(p.login.hidden,false);
+  assert.match(contents(p.login),/GitHub\s*登录/);
+  p.login.click();
+  await tick();
+  request(p,'start').reply({challenge,userCode:'ABCD-EFGH',interval:5,expiresIn:900});
+  await tick();
+  assert.match(contents(p.panel),/ABCD-EFGH/);
+  const link=p.panel.children.find(n=>n.tag==='a');
+  assert.equal(link.href,'https://github.com/login/device');
+  assert.ok(!local.has(key) && !local.has(oldKey));
+  const [poll] = p.timers;
+  p.timers.delete(poll);
+  poll();
+  await tick();
+  const pending = request(p,'poll');
+  assert.equal(pending.body.challenge,challenge);
+  pending.reply({token,expiresIn:3600,...identity});
+  await tick();
+  assert.equal(local.get(key),token);
+  assert.ok(!local.has(oldKey));
+  assert.equal(p.panel.hidden,true);
+  assert.match(contents(p.login),/退出/);
 }
 async function checkOwner() {
-  const topic = 'notes/owner', local = new Map(), key = 'sj:owner:v1';
-  const token = 'ab'.repeat(32), challenge = 'cd'.repeat(32);
+  const topic = 'notes/owner', local = new Map();
+  const identity = {owner:true,login:'shuijing',githubId:121116758};
   const visitor = {id:21,nickname:'访客',message:'留言',created:Date.now(),avatar:3};
   const author = {...visitor,id:22,nickname:'shuijing',message:'回复',isOwner:true,reply:visitor};
   const thread = {items:[visitor,author],more:false};
-  function request(p,action) {
-    const param = ['delete','restore'].includes(action) ? 'moderate' : 'owner';
-    const matches = p.calls.filter(c => c.url.searchParams.get(param)===action);
-    assert.equal(matches.length,1,action);
-    const c = matches[0];
-    assert.equal(c.method,'POST');
-    assert.equal(c.url.origin,primary);
-    assert.equal(c.url.href.includes(token),false);
-    const authorization = new Headers(c.options.headers).get('authorization');
-    assert.equal(authorization,['start','poll'].includes(action) ? null : 'Bearer '+token);
-    return c;
-  }
   const p = page(topic,true,local);
   p.calls[0].reply(thread);
   await tick();
-  const [row,ownerRow] = p.list.children;
+  const row=under(p,21), ownerRow=under(p,22,21);
   assert.ok(!findClass(p.list,'sj-delete'));
   assert.ok(!findClass(row,'sj-badge'));
   assert.ok(!findClass(row,'sj-owner-face'));
@@ -376,21 +503,7 @@ async function checkOwner() {
   assert.equal(face.src,'owner.webp');
   assert.equal(findClass(ownerRow,'sj-face'),face);
   assert.equal(findClass(ownerRow,'sj-badge').tag,'span');
-  assert.equal(p.login.hidden,false);
-  p.login.click();
-  request(p,'start').reply({challenge,userCode:'ABCD-EFGH',interval:5,expiresIn:900});
-  await tick();
-  assert.match(contents(p.panel),/ABCD-EFGH/);
-  assert.ok(!local.has(key));
-  const [poll] = p.timers;
-  p.timers.delete(poll);
-  poll();
-  await tick();
-  const pending = request(p,'poll');
-  assert.equal(pending.body.challenge,challenge);
-  pending.reply({token,expiresIn:3600});
-  await tick();
-  assert.equal(local.get(key),token);
+  await logIn(p,local,identity);
   assert.equal(p.form.elements.nickname.value,'shuijing');
   assert.equal(p.form.elements.nickname.readOnly,true);
   assert.equal(findClass(p.shuffle,'sj-owner-face').src,'owner.webp');
@@ -412,7 +525,9 @@ async function checkOwner() {
   await tick();
   assert.equal(row.hidden,true);
   assert.equal(ownerRow.hidden,false);
-  assert.match(contents(findClass(ownerRow,'sj-quote')),/原评论已不可见/);
+  for(let node=ownerRow;node;node=node.parentElement) assert.equal(node.hidden,false);
+  assert.match(contents(ownerRow),/原评论已不可见/);
+  assert.doesNotMatch(contents(ownerRow),/留言/);
   assert.equal(p.undo.hidden,false);
   p.undo.children.find(n=>n.tag==='button').click();
   const restore = request(p,'restore');
@@ -421,26 +536,112 @@ async function checkOwner() {
   await tick();
   assert.equal(row.hidden,false);
   assert.equal(p.undo.hidden,true);
-  assert.match(contents(findClass(ownerRow,'sj-quote')),/访客/);
+  under(p,22,21);
   p.verifyRoutes();
 
-  const returning = page(topic,true,local);
+  const legacy = new Map([[oldKey,token]]);
+  const returning = page(topic,true,legacy);
   returning.calls.find(c=>c.method==='GET').reply(thread);
   await tick();
   assert.ok(!findClass(returning.list,'sj-delete'));
-  request(returning,'status').reply({owner:true,expiresIn:3500});
+  request(returning,'status').reply({...identity,expiresIn:3500});
   await tick();
   assert.ok(findClass(returning.list,'sj-delete'));
   returning.verifyRoutes();
   const expired = page(topic,true,local);
   expired.calls.find(c=>c.method==='GET').reply(thread);
   await tick();
-  request(expired,'status').reply({error:'站主登录已失效，请重新登录。'},401);
+  request(expired,'status').reply({error:'登录已失效，请重新登录。'},401);
   await tick();
   assert.ok(!local.has(key));
   assert.ok(!findClass(expired.list,'sj-delete'));
   expired.verifyRoutes();
-  console.log('PASS owner: public badge, login, cancel, confirm delete, undo, saved and expired session');
+  console.log('PASS owner: public badge, login, cancel, confirm delete, undo, legacy and expired session');
+}
+async function checkGitHub() {
+  const topic='notes/github',local=new Map(), p=page(topic,true,local);
+  const identity={owner:false,login:'reader-1',githubId:654321};
+  const avatar='https://avatars.githubusercontent.com/u/654321?s=96&v=4';
+  const parent={id:41,nickname:'reader-1',message:'访客留言',avatar:5,created:Date.now()};
+  p.calls[0].reply({items:[parent],more:false});
+  await tick();
+  assert.ok(!findClass(p.list,'sj-github'));
+  const nick=p.form.elements.nickname;
+  nick.value='匿名昵称';
+  p.message.value='写到一半';
+  await logIn(p,local,identity);
+  assert.equal(p.message.value,'写到一半');
+  assert.equal(nick.value,identity.login);
+  assert.equal(nick.readOnly,false);
+  assert.ok(!findClass(p.list,'sj-delete'));
+  assert.ok(!findClass(p.shuffle,'sj-owner-face'));
+  assert.equal(findClass(p.shuffle,'sj-face').src,avatar);
+  nick.value='我的别名';
+  findClass(rowFor(p,41),'sj-reply').click();
+  p.submit();
+  await tick();
+  const post=p.calls.at(-1);
+  assert.equal(post.method,'POST');
+  assert.equal(new Headers(post.options.headers).get('authorization'),'Bearer '+token);
+  assert.equal(post.body.replyTo,41);
+  assert.equal(post.body.nickname,nick.value);
+  for (const k of ['githubId','githubLogin','isOwner','owner','token']) assert.ok(!Object.hasOwn(post.body,k));
+  const reply={...post.body,id:42,reply:parent,created:Date.now(),githubId:identity.githubId,githubLogin:identity.login};
+  post.reply({item:reply});
+  await tick();
+  const row=under(p,42,41);
+  assert.match(contents(row),/我的别名/);
+  assert.ok(!findClass(row,'sj-badge'));
+  assert.ok(!findClass(row,'sj-delete'));
+  const verified=findClass(row,'sj-github');
+  assert.equal(verified.href,'https://github.com/reader-1');
+  assert.match(contents(verified),/reader-1/);
+  const face=findClass(row,'sj-face');
+  assert.equal(face.src,avatar);
+  assert.equal(face.referrerPolicy,'no-referrer');
+  face.onerror();
+  assert.ok(!findClass(row,'sj-face').src?.includes('githubusercontent'));
+  const returning=page(topic,true,new Map(local));
+  returning.calls.find(c=>c.method==='GET').reply({items:[reply,parent],more:false});
+  await tick();
+  request(returning,'status').reply({...identity,expiresIn:3600});
+  await tick();
+  assert.equal(returning.form.elements.nickname.value,identity.login);
+  assert.ok(!findClass(returning.list,'sj-delete'));
+  assert.ok(findClass(under(returning,42,41),'sj-github'));
+  returning.message.value='过期后保留草稿';
+  returning.submit();
+  await tick();
+  const expired=returning.calls.at(-1),count=returning.calls.length;
+  assert.equal(new Headers(expired.options.headers).get('authorization'),'Bearer '+token);
+  expired.reply({error:'请重新登录。'},401);
+  await tick();
+  assert.equal(returning.calls.length,count,'Never retry an authenticated comment anonymously');
+  assert.equal(returning.message.value,'过期后保留草稿');
+  assert.match(contents(returning.login),/GitHub\s*登录/);
+  p.login.click();
+  await tick();
+  request(p,'logout').reply({ok:true});
+  await tick();
+  assert.ok(!local.has(key));
+  assert.equal(nick.value,'匿名昵称');
+  assert.equal(p.shuffle.disabled,false);
+  assert.equal(p.browse.hidden,false);
+  assert.match(contents(p.login),/GitHub\s*登录/);
+  assert.ok(findClass(under(p,42,41),'sj-github'));
+  p.message.value='匿名也可以发表';
+  p.submit();
+  await tick();
+  const anon=p.calls.at(-1);
+  assert.equal(anon.method,'POST');
+  assert.equal(new Headers(anon.options.headers).has('authorization'),false);
+  assert.equal(anon.body.nickname,'匿名昵称');
+  anon.reply({item:{...anon.body,id:43,created:Date.now()}});
+  await tick();
+  assert.ok(!findClass(under(p,43),'sj-github'));
+  p.verifyRoutes();
+  returning.verifyRoutes();
+  console.log('PASS GitHub: optional login, editable nickname, signed reply, profile link, avatar fallback, logout, anonymous post');
 }
 (async () => {
   await check('notes/guestbook',false);
@@ -448,5 +649,7 @@ async function checkOwner() {
   await checkRoutes(false);
   await checkRoutes(true);
   await checkReplies();
+  await checkPagination();
   await checkOwner();
+  await checkGitHub();
 })().catch(err => { console.error(err); process.exitCode = 1; });
