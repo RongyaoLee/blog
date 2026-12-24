@@ -26,6 +26,7 @@ md = MarkdownIt('commonmark', {'html': False, 'typographer': True}).enable('tabl
 name = '水镜手记'
 description = 'Shuijing 的个人博客，收录随笔、工具、互动作品和自 2022 年起的旧站存档。'
 icons = {
+    'eye':'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     'copy':'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/>',
     'spark':'<path d="M10 3c1 6.5 2.7 8 8 9-5.3 1-7 2.5-8 9-1-6.5-2.7-8-8-9 5.3-1 7-2.5 8-9Z"/><path d="M19 2v6m-3-3h6"/>',
     'envelope':'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/>',
@@ -121,6 +122,8 @@ def versioned(filename):
     return target
 
 index_script, thread_script, avatar, touch = map(versioned, ['search.js','comments.js','avatar.webp','touch.png'])
+shutil.copyfile(src/'views.js',out/'views.js')
+view_script=versioned('views.js')
 portraits = versioned('portraits.webp')
 extras = versioned('extras.webp')
 anime = versioned('anime.webp')
@@ -191,6 +194,10 @@ def comments(path,root):
 </section>
 <script defer fetchpriority="low" src="{root}{thread_script}"></script>'''
 
+site_views = '''<span class="site-views" data-views hidden title="全站浏览次数，今日按北京时间统计">
+<span>总访问 <b data-count="total"></b></span><span>今日 <b data-count="today"></b></span></span>'''
+page_views = f'''<span class="page-views" data-views hidden title="本页阅读次数">{icon('eye')}<span><b data-count="page"></b> 次阅读</span></span>'''
+
 def page(path, heading, body, desc=description,tab=None):
     root='../'*path.count('/') or './'
     if path=='404.html': root=prefix
@@ -232,7 +239,7 @@ def page(path, heading, body, desc=description,tab=None):
 <a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="132" height="132" fetchpriority="high" decoding="async" alt="Shuijing" src="{root}{avatar}"></span>
 <span>Shuijing<small>水镜手记</small></span></a>
 <p>你好，我是水镜。写写随笔，整理资料，偶尔做些小工具和小软件，或者其他有意思的东西。</p>
-<div class="socials"><a href="{profile}" aria-label="Shuijing 的 GitHub 主页" title="GitHub" target="_blank" rel="noopener noreferrer">{icon("github")}</a></div>
+<div class="socials"><a href="{profile}" aria-label="Shuijing 的 GitHub 主页" title="GitHub" target="_blank" rel="noopener noreferrer">{icon("github")}</a>{site_views if path!='404.html' else ''}</div>
 <nav aria-label="主导航">{nav}<a href="{root}subscribe/"{' aria-current="page"' if path=='subscribe/' else ''}>{icon("rss")}<span>订阅<span class="nav-long">更新</span></span></a></nav>
 <div class="tools"><button type="button" id="find" aria-label="搜索文章" title="搜索文章 ( / )">{icon('search')}<span>搜索文章</span></button>
 <button type="button" id="mode" aria-label="切换明暗主题">{icon('moon')}{icon('sun')}<span>切换主题</span></button></div>
@@ -283,7 +290,7 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <div class="qt-intro"><div>
 <h1>{esc(quicktype['title'])}</h1>
-<div class="byline">Windows <span>·</span> 本地运行 <span>·</span> 免安装</div>
+<div class="byline">Windows <span>·</span> 本地运行 <span>·</span> 免安装{page_views}</div>
 </div>{illustration(quicktype)}</div>
 <p>在学习通讨论区写长回复，最怕打好了草稿却没法粘贴。QuickType 可以模拟键盘，把准备好的文字一个字一个字地打到光标所在的位置。</p>
 <div class="tool-download">
@@ -306,7 +313,7 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <h1>{esc(zhixu['title'])}</h1>
-<div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11</div>
+<div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11{page_views}</div>
 <p>为了帮大家准备人工智能期末考试，我做了这套练习工具。</p>
 <p>九章共 380 题，包括 342 道单选题和 38 道多选题。每道题提交后都能看解析，错题可以集中重做，答对后自动移出错题本。</p>
 <div class="tool-download">
@@ -326,7 +333,7 @@ page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
 for p in posts:
     if 'content' not in p: continue
     page(p['url'], p['title'], f'''<article class="reading"><a class="return" href="../../archive/">{icon('back')} 文章归档</a>
-<h1>{esc(p['title'])}</h1><div class="byline"><time datetime="{p['date']}">{p['date'].replace('-','.')}</time><span>{esc(p['cat'])}</span></div>
+<h1>{esc(p['title'])}</h1><div class="byline"><time datetime="{p['date']}">{p['date'].replace('-','.')}</time><span>{esc(p['cat'])}</span>{page_views}</div>
 <div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'])
 archive='<section class="inside sub"><h1>归档</h1>'
 for year,items in sorted(by_year.items(),reverse=True):
@@ -429,6 +436,9 @@ def policy(html):
     ]
     return '<meta http-equiv="Content-Security-Policy" content="' + '; '.join(directives) + '">'
 
+# Only real destinations get a counter. Legacy redirect stubs must not count
+# the same navigation twice. Old archive paths share a single public key.
+view_keys = {p: p or 'home' for p in pages if not p.startswith('old/')}
 documents = 0
 for document in out.rglob('*.html'):
     html = old_icons.sub('', document.read_text('utf-8'))
@@ -437,7 +447,13 @@ for document in out.rglob('*.html'):
     if start is None:
         continue
     at = start.start() if start.group().lower().startswith('<title') else start.end()
-    html = html[:at] + '\n' + policy(html) + '\n' + icon_links + '\n' + html[at:]
+    relative = document.relative_to(out).as_posix()
+    path = relative.removesuffix('index.html')
+    key = 'old/' if path.startswith('old/') and document.name != '404.html' else view_keys.get(path)
+    counter = ''
+    if key and not re.search(r"""http-equiv\s*=\s*['"]?refresh""", html, re.I):
+        counter = f'<script async fetchpriority="low" data-view="{esc(key)}" src="{prefix}{view_script}"></script>\n'
+    html = html[:at] + '\n' + policy(html) + '\n' + icon_links + '\n' + counter + html[at:]
     document.write_text(html, encoding='utf-8')
     documents += 1
 for path in ['index.html', 'old/index.html', '404.html', 'fireworks.html']:

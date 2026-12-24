@@ -30,6 +30,15 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-off
 .socials{display:flex;gap:4px;align-items:center;margin:0 0 16px -8px}
 .socials a{display:inline-grid;place-items:center;width:36px;height:36px;color:var(--soft);border-radius:50%}
 .socials a:hover{color:var(--ink);background:var(--card)}
+.socials a{flex:none}
+.site-views,.page-views{display:inline-flex;align-items:center;color:var(--soft);font-variant-numeric:tabular-nums}
+.site-views{font-size:12px;line-height:1.45;gap:2px 11px;flex-wrap:wrap;margin-left:4px}
+.site-views span,.page-views{white-space:nowrap}
+.site-views b,.page-views b{font-weight:550}
+.site-views b{color:var(--ink)}
+.page-views{gap:5px}
+.page-views .i{width:15px;height:15px}
+.byline{flex-wrap:wrap}
 nav{display:grid;gap:5px}
 nav a,.tools button,.details,.bar,.return,.hits a,.byline,.oldline{display:flex;align-items:center}
 nav a,.tools button{font-size:15px;color:var(--soft);min-height:43px;gap:17px}
@@ -147,7 +156,11 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
  .brand{display:flex;align-items:center;gap:12px;font-size:22px}
  .brand small{margin-top:4px;font-size:13px}.avatar{margin:-6px 0 0 -6px}.avatar img{width:80px;height:80px}
  .profile p{margin:10px 0 8px;font-size:13px}
- .socials{grid-area:1/2;margin:0}
+ .socials{display:contents}
+ .socials a{grid-area:1/2}
+ .profile:has(.site-views){grid-template-rows:auto auto 24px auto}
+ .site-views{grid-area:3/1/4/-1;margin:0 0 6px;gap:4px 16px}
+ .profile:has(.site-views) nav{grid-area:4/1/5/-1}
  .socials a,.tools button{display:flex;align-items:center;justify-content:center;gap:0;width:38px;min-height:40px;height:40px;line-height:1;color:var(--soft)}
  .socials .i,.tools .i{display:block;width:20px;height:20px}
  .tools .i-sun{display:var(--sun)}.tools .i-moon{display:var(--moon)}
