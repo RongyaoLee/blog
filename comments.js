@@ -620,7 +620,7 @@ function render(item,prepend=false){
   if(known.has(item.id))return;
   known.add(item.id);
   if(responding?.id===item.id)replyMode(item);
-  const row=make('article','sj-message'), body=make('div');
+  const row=make('article','sj-message'), body=make('div'), children=make('div','sj-children');
   row.id='comment-'+item.id;
   const title=make('div','sj-author'),date=make('time','',when.format(item.created));
   date.dateTime=new Date(item.created).toISOString();
@@ -638,13 +638,23 @@ function render(item,prepend=false){
   reply.onclick=()=>address(item);
   if(tags.length)line.append(make('small','',tags.join(' · ')));
   const actions=make('div','sj-actions');
-  const record={actions,reply,quote,row,item};
+  const record={actions,reply,quote,row,item,children};
   records.set(item.id,record);
   quoteFor(record);
   actionsFor(record);
-  line.append(actions);body.append(line);
+  line.append(actions);body.append(line,children);
   row.append(item.isOwner===true?ownerFace():face(item.avatar),body);
-  if(prepend)list.prepend(row);else list.append(row);
+  // Replies are displayed directly below their parent, including nested replies.
+  // If a reply arrives before its parent due to newest-first pagination, move it
+  // into the parent's thread as soon as that parent is rendered.
+  const parent= item.reply?.id ? records.get(item.reply.id) : null;
+  if(parent) parent.children.append(row);
+  else if(prepend) list.prepend(row);
+  else list.append(row);
+  for(const child of records.values()){
+    if(child.item.reply?.id===item.id && child.row.parentElement===list)
+      children.append(child.row);
+  }
 }
 
 let before=0, retryRead=false, reading;
