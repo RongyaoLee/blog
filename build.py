@@ -91,6 +91,9 @@ quicktype = dict(title='QuickType · 快速打字', cat='工具', date='2026-12-
                  summary='学习通讨论区粘贴不了草稿？把文字放进 QuickType，点一下开始，它就会在光标处逐字输入。',
                  platform='Windows', text='QuickType 快速打字 学习通 讨论区 复制 粘贴 光标 文本 自动录入 模拟键盘 AI 草稿 TXT Windows PowerShell 下载')
 posts.insert(0,quicktype)
+posts.insert(0,dict(title='共享像素画板',cat='互动',date='2026-12-24',published='2026-12-24T17:40:00+08:00',
+                    url='pixel/',summary='挑一种颜色，在大家的画布上添几笔。下次回来，看看谁接着你画了下去。',
+                    text='共享像素画板 在线画画 共同创作 像素画 调色板 放大 缩小 自动保存 四宫辉夜 藤原千花'))
 posts.append(dict(title='再放一场烟花',cat='互动',date='2026-12-23',summary='把潍坊一中 2024 年跨年夜的祝福，重新放回夜空。',url='fireworks.html',text='潍坊一中 跨年 烟花 祝福'))
 posts.sort(key=lambda p:p['date'],reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
@@ -248,7 +251,7 @@ def row(p,root='./'):
 
 def illustration(p):
     scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu',
-              'tools/quicktype/':'quicktype'}
+              'tools/quicktype/':'quicktype', 'pixel/':'pixel'}
     scenes.update({'old/'+row[1]:scene for row,scene in zip(oldposts,('greeting','host','survey'))})
     scene = scenes.get(p['url'], 'reopening')
     w,h = (48,48) if p['url'].startswith('old/') else (128,96)
@@ -383,7 +386,15 @@ for key,filename in [('STORE','wish-api.js'),('SKY','sky.js'),('RENDER','pine.js
     (out/'christmas'/asset).write_bytes(data)
     tree=tree.replace('__'+key+'__',asset)
 put('christmas/index.html',tree)
-pages+=['christmas/','fireworks.html','old/']+['old/'+p for _,p,__ in oldposts]
+board=(src/'board.html').read_text('utf-8')
+(out/'pixel').mkdir(exist_ok=True)
+for key,filename in [('SCRIPT','board.js'),('SYNC','board-sync.js'),('STYLE','board.css'),('ART','board.png')]:
+    data=(src/filename).read_bytes()
+    asset=f'{Path(filename).stem}-{zlib.crc32(data):08x}{Path(filename).suffix}'
+    (out/'pixel'/asset).write_bytes(data)
+    board=board.replace('__'+key+'__',asset)
+put('pixel/index.html',board)
+pages+=['pixel/','christmas/','fireworks.html','old/']+['old/'+p for _,p,__ in oldposts]
 put('sitemap.xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join('<url><loc>'+esc(base+'/'+quote(url))+'</loc></url>' for url in pages)+'</urlset>')
 build_archive(legacy, out, base)
 # A single tab icon for the journal, archive, redirects and standalone works.

@@ -13,12 +13,21 @@
 | 归档 | `archive/` | 按年份浏览新旧文章与作品 |
 | [工具](https://shuijing.win/tools/) | `tools/` | [QuickType · 快速打字](https://shuijing.win/tools/quicktype/) 和 [知序 · 人工智能概论学生版](https://shuijing.win/tools/zhixu/) |
 | 旧博客 | `old/` | Hugo 与 Tokiwa 主题的旧站，含唯我学社和独立页面 |
+| [共享像素画板](https://shuijing.win/pixel/) | `pixel/` | 选色绘制、双指缩放、自动保存、下载整幅 PNG |
 | [圣诞许愿树](https://shuijing.win/christmas/) | `christmas/` | 拖动树冠，点彩蛋读祝福，点星星让灯光散开 |
 | 跨年烟花 | `fireworks.html` | 点击夜空放烟花，也可以暂停 |
 | [订阅更新](https://shuijing.win/subscribe/) | `subscribe/` | 自定义 AI 提醒时间、复制提示词或获取 RSS 地址 |
 | RSS | `index.xml` | 订阅新文章、工具与互动作品 |
 
 按 `/` 或点击放大镜可搜索新旧文章。搜索索引在第一次打开搜索框时加载。按 `Esc` 关闭搜索。导航栏可切换浅色和深色。首页的分类按钮可以筛选随笔、工具和互动作品。
+
+## 共享像素画板
+
+[画板](https://shuijing.win/pixel/) 为 1024 × 768。中间的四宫辉夜和藤原千花保存在 `board.png`，画板只保存访客改动的像素。橡皮擦恢复底图，白色画笔可覆盖底图。拖动连画，滚轮或双指缩放，按住空格或选手掌平移。撤销和重做只处理本次页面中的笔画。请等「已同步」后再离开。
+
+前端用 `board-sync.js` 合并笔画，每批最多 128 格。同一标签页有短期草稿，正在显示时约每 20 秒读取一次其他人的更新。后端使用现有 Worker 的 `/api/comments?board=1`，在 D1 的 `board_tiles` 中按 16 × 16 分块保存，以修订号增量同步。同一格以后写入的颜色为准。`board_writes` 用 24 小时的请求记录避免断线重试覆盖他人新画的内容。画板使用独立的 `BOARD_LIMIT`，不占用留言频率配额。
+
+`node comments/board.test.mjs` 和 `node board-sync.test.cjs` 在本地测试读写、断线恢复和并发。公开画板的发布检查只读数据，不会添加测试涂鸦。
 
 ## 订阅更新
 

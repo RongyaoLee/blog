@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>共享像素画板 · 水镜手记</title>
+<meta name="description" content="一块 1024 × 768 的公共像素画布。选一种颜色，把你的小作品留在四宫辉夜与藤原千花身边。">
+<link rel="canonical" href="https://shuijing.win/pixel/">
+<link rel="stylesheet" href="__STYLE__">
+<link rel="preload" href="__ART__" as="image">
+<script src="__SYNC__" defer></script>
+<script src="__SCRIPT__" defer></script>
+</head>
+<body data-topic="pixel">
+<main>
+  <img hidden id="art" src="__ART__" width="288" height="192" alt="四宫辉夜与藤原千花的像素画">
+  <canvas id="paper" tabindex="0" aria-label="共享画布，中央是四宫辉夜和藤原千花。方向键移动光标，回车涂色，空格加拖动可平移。"></canvas>
+  <div id="statusbar">
+    <div class="panel title">
+      <a href="../" title="返回水镜手记" aria-label="返回水镜手记"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7M8 12h13"/></svg></a>
+      <i></i>
+      <svg class="logo" viewBox="0 0 20 20" aria-hidden="true"><path fill="#445ee9" d="M1 1h8v8H1z"/><path fill="#ff7489" d="M11 1h8v8h-8z"/><path fill="#ffc646" d="M1 11h8v8H1z"/><path fill="#27b88c" d="M11 11h8v8h-8z"/></svg>
+      <h1>共享像素画板</h1>
+    </div>
+    <div class="panel admin">
+      <button id="save" type="button" data-state="loading"><b></b><span role="status" id="save-text">正在同步</span></button><i></i>
+      <button type="button" id="download" title="下载整幅画布（PNG）" aria-label="下载整幅画布（PNG）" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg></button>
+      <button type="button" id="help" title="画板使用说明" aria-label="画板使用说明" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.8 2.4c-1.2.9-1.8 1.3-1.8 2.5M12 17h.01"/></svg></button>
+    </div>
+  </div>
+  <div id="bar" class="panel" role="group" aria-label="绘画工具">
+    <button type="button" id="pencil" title="画笔 (B)" aria-label="画笔 (B)" data-tool aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15-1 6 6-1L21 8a2 2 0 0 0 0-3l-2-2a2 2 0 0 0-3 0ZM13.5 5.5l5 5M4 15l5 5"/></svg></button>
+    <button type="button" id="erase" title="橡皮擦 · 恢复底图 (E)" aria-label="橡皮擦 · 恢复底图 (E)" data-tool aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 13 10-10a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L11 21H8l-5-5a2 2 0 0 1 0-3ZM7 9l8 8M10 21h11"/></svg></button>
+    <button type="button" id="eyedrop" title="吸取颜色 (I)" aria-label="吸取颜色 (I)" data-tool aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 7 4-4a2.2 2.2 0 0 1 3 3l-4 4M12 5l7 7M13 7 4 16l-1 5 5-1 9-9M8 13h6"/></svg></button>
+    <button type="button" id="pan" title="移动画布 (H)" aria-label="移动画布 (H)" data-tool aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12V6a1.75 1.75 0 0 1 3.5 0v4-6a1.75 1.75 0 0 1 3.5 0v6-4.5a1.75 1.75 0 0 1 3.5 0v6-3a1.75 1.75 0 0 1 3.5 0V14a8 8 0 0 1-8 8c-5 0-7-3-9-6l-2-3a2 2 0 0 1 3-2l2 2Z"/></svg></button>
+    <i></i>
+    <button type="button" id="undo" title="撤销 (Ctrl+Z)" aria-label="撤销 (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11q7 0 7 7"/></svg></button>
+    <button type="button" id="redo" title="重做 (Ctrl+Shift+Z)" aria-label="重做 (Ctrl+Shift+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 6 6-6 6m6-6H10q-7 0-7 7"/></svg></button>
+  </div>
+  <div id="zoom" class="panel" role="group" aria-label="缩放与定位">
+    <button type="button" id="minus" title="缩小 (-)" aria-label="缩小 (-)" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <button id="scale" title="查看整张画布" aria-label="查看整张画布">100%</button>
+    <button type="button" id="plus" title="放大 (+)" aria-label="放大 (+)" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    <i></i>
+    <button type="button" id="home" title="回到中央 (0)" aria-label="回到中央 (0)" ><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></button>
+  </div>
+  <div id="palette" class="panel" role="group" aria-label="调色板">
+    <div id="swatches"></div>
+    <i></i>
+    <label id="mix" title="自定义颜色"><input type="color" id="custom" value="#425cf3" aria-label="自定义颜色"></label>
+  </div>
+  <div id="hud"><span id="color"></span> <span id="hex">#425CF3</span><i></i><span id="coords">1024 × 768</span></div>
+  <span id="hint" role="status"></span>
+  <noscript>请启用 JavaScript 使用画板。</noscript>
+</main>
+<dialog id="guide">
+  <div class="head"><h2>一起画点什么</h2><button type="button" id="close" title="关闭说明" aria-label="关闭说明" ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button></div>
+  <p>中央是四宫辉夜和藤原千花。画布上的每一格都可以改，四周的空白留给大家。</p>
+  <dl>
+    <dt>上色</dt><dd>选中颜色，点击一格或拖动连画。彩色圆环可以自定义颜色，滴管可以取色。</dd>
+    <dt>缩放</dt><dd>滚动鼠标或双指缩放。点百分比看全图，点定位按钮回到中央。</dd>
+    <dt>移动</dt><dd>选择手掌，或按住空格拖动。手机上也可以双指移动。</dd>
+    <dt>修改</dt><dd>橡皮擦恢复原来的底图，白色画笔可以盖住底图。撤销只针对你本次的笔画。</dd>
+  </dl>
+  <p class="note">这是一块公开画布，作品可能被别人改动。请尊重大家的创作，不要填写个人信息。等右上角显示「已同步」再离开。</p>
+</dialog>
+</body>
+</html>

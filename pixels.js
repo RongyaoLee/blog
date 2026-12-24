@@ -655,7 +655,93 @@ function quicktype(g,t){
   }
 }
 
-const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype};
+// A tiny lake painted on graph paper. The pencil adds one heart, cell by cell.
+function pixel(g,t){
+  const {box,dot,tile}=pen(g);
+  const ink='#29335a',ice='#fffcf0',pine='#225472',leaf='#268875',mint='#76d092';
+  const pink='#fa5a78',gold='#ffbb4a',sky='#88daf0',teal='#39b6bb',violet='#8f80d5';
+  const cell=(i,j,c)=>box(16+4*i,12+4*j,4,4,c);
+  box(0,0,128,96,'#fffefa');
+  for(let i=0;i<128;i+=4)box(i,0,1,96,i%16?'#eef1f3':'#dce5ef');
+  for(let j=0;j<96;j+=4)box(0,j,128,1,j%16?'#eef1f3':'#dce5ef');
+  // A stepped sky, a setting sun and the reflection of the mountains.
+  const skyRows=['#65b4ee','#71c4f4',sky,'#abefef','#fff0bb','#ffd58d','#ffac7b'];
+  for(let j=0;j<14;j++){
+    const start=j===0?3:j<3?1:j<10?0:j<12?1:3;
+    const end=j===0?20:j<4?22:j<11?24:j<13?23:19;
+    box(16+4*start,12+j*4,(end-start)*4,4,skyRows[j]||['#b7f4ee',sky,'#63d5de',teal,'#309faf','#2684ab','#25658a'][j-7]);
+  }
+  for(const [x,y,w] of [[2,2,4],[7,1,2],[11,3,3],[20,4,3],[13,8,5],[2,8,2],[12,10,3],[17,12,2]])
+    box(16+x*4,12+4*y,w*4,4,ice);
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
+    if(i*i+j*j<7)cell(5+i,5+j,j<0?gold:'#ff885b');
+  }
+  for(let i=0;i<24;i++){
+    const d=Math.abs(i-10),h=d+2;
+    for(let j=h;j<=7;j++)cell(i,j,j<=4&&j<=h+1?ice:i<10?'#827dd0':'#5f62af');
+    if(i<=6||i>14){
+      const a=i<=6?5+floor(i/2):6+round(sin(i*.8));
+      for(let j=a;j<=8;j++)cell(i,j,j===a?'#65bf9b':'#36989b');
+    }
+  }
+  for(const [x,y] of [[10,4],[11,4],[12,5]])cell(x,y,'#c3d8ff');
+  for(let j=0;j<4;j++){
+    const x=4+round(sin(t*PI+j)*1.4);
+    cell(x,j+9,j<2?ice:gold);
+    if(j!==2)cell(x+1,j+9,ice);
+    cell(9+round(2*sin(t*PI/2+j))+j,j+9,'#b1f2dc');
+  }
+  for(const [x,y,h] of [[1,11,6],[18,11,4],[21,11,6],[23,10,3]]){
+    for(let j=0;j<h;j++){
+      const r=j<2?0:j<5?1:2;
+      for(let i=-r;i<=r;i++)cell(x+i,y+j-h,i<0?leaf:pine);
+    }
+    cell(x,y,ink);
+  }
+  for(let i=13;i<24;i++){
+    const j=13-floor((i-13)*.36);
+    for(let k=j;k<=13;k++)cell(i,k,k===j?mint:k===j+1?leaf:pine);
+  }
+  // Each row of the heart is drawn in the opposite direction to the last.
+  const path=[[14,2],[15,1],[16,1],[15,2],[16,2],[17,2],[18,2],[18,1],[19,1],[19,2],
+    [20,2],[20,3],[19,3],[18,3],[17,3],[16,3],[15,3],[14,3],[15,4],[16,4],[17,4],[18,4],[19,4],[18,5],[17,5],[16,5],[17,6]];
+  const u=(t+3.65)%6,n=Math.min(path.length,Math.max(0,floor((u-.6)*10)));
+  for(let i=0;i<n;i++){
+    const [x,y]=path[i];
+    cell(x,y,i===3?'#ffe1dc':y>4?'#de3a65':pink);
+  }
+  for(let i=1;i<24;i++)box(16+i*4,12,1,56,'#ffffff20');
+  for(let i=1;i<14;i++)box(16,12+4*i,96,1,'#ffffff20');
+  // The swatches stay inside the mobile card's safe area.
+  tile(24,73,82,15,'#a9bed2');tile(23,71,82,15,ink);tile(24,72,80,13,ice);
+  [ink,violet,sky,teal,mint,gold,'#ff8e54',pink].forEach((c,i)=>{
+    const x=28+9*i;
+    if(i===7){tile(x-2,73,11,11,ink);tile(x-1,74,9,9,ice)}
+    tile(x,75,7,7,c);box(x+1,76,4,1,'#ffffff6b');
+  });
+  const [x,y]=path[Math.min(n,path.length-1)];
+  const lift=Math.max(0,Math.min(1,(u-3.3)*2.8));
+  const back=Math.max(0,Math.min(1,u-5)),sweep=back*back*(3-2*back);
+  const a=18+4*x+round(8*lift+5*sin(back*PI)-20*sweep);
+  const b=14+4*y+round(lift*(4+sin(u*PI)*2)*(1-sweep)-16*sweep);
+  // A diagonal pencil with a graphite point, brass ferrule and red eraser.
+  for(let j=-16;j<=3;j++)for(let i=0;i<28;i++){
+    const v=i/2+j,k=(2*i-j)*.4;
+    const edge=Math.min(5,k*.76,29-k);
+    if(Math.abs(v)>edge||k>26)continue;
+    let c=k<7?'#ffdfae':k<19?gold:k<22?'#c7dfeb':pink;
+    if(k<3||k>=25||Math.abs(v)>edge-1.35)c=ink;
+    else if(v<-1.4)c=k<19?'#fff1b3':'#fff3dc';
+    else if(v>1.4)c=k<19?'#ea7936':k<22?'#7186a7':'#c73756';
+    dot(a+i,b+j,c);
+  }
+  for(const [x,y] of [[10,15],[9,68],[117,51],[113,77],[55,7]]){
+    const r=2+round(sin(t*PI+x));
+    box(x-r,y,r*2+1,1,violet);box(x,y-r,1,r*2+1,violet);dot(x,y,ice);
+  }
+}
+
+const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype,pixel};
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const cards=new Map();
 for(const canvas of document.querySelectorAll('[data-scene]')){
