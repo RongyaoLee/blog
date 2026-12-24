@@ -37,7 +37,7 @@
 
 ## 工具下载
 
-[QuickType](https://shuijing.win/tools/quicktype/) 是一个在 Windows 光标处逐字输入草稿的小工具。下载 [ZIP](https://shuijing.win/downloads/QuickType.zip) 或 [原版 RAR](https://shuijing.win/downloads/QuickType.rar)，解压后双击 `QuickType.bat`。把文字放进输入框，点击「开始输入」后，在默认的 3 秒内点进目标输入框。按 `Ctrl + Alt + X` 可停止。
+[QuickType](https://shuijing.win/tools/quicktype/) 是一个在 Windows 光标处逐字输入草稿的小工具。[查看 GitHub 源码](https://github.com/RongyaoLee/QuickType)，或下载 [ZIP](https://shuijing.win/downloads/QuickType.zip) 或 [原版 RAR](https://shuijing.win/downloads/QuickType.rar)，解压后双击 `QuickType.bat`。把文字放进输入框，点击「开始输入」后，在默认的 3 秒内点进目标输入框。按 `Ctrl + Alt + X` 可停止。
 
 「知序」学生版 1.0 包含九章共 380 道人工智能复习题。访客可直接下载 [Windows 学生版压缩包](https://shuijing.win/downloads/zhixu-student.zip)，解压后按「首次使用.txt」操作。激活码请私信站主获取，勿将申请码或激活码贴在公开留言中。
 

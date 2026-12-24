@@ -290,6 +290,7 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 <a href="{prefix}{qt_zip.as_posix()}" download="QuickType.zip">{icon('download')}下载 QuickType</a>
 <span>ZIP · {qt_size}</span>
 <a class="qt-rar" href="{prefix}{qt_rar.as_posix()}" download="QuickType.rar">原版 RAR</a>
+<a class="qt-rar" href="{profile}/QuickType" target="_blank" rel="noopener noreferrer">{icon('github')}GitHub 源码</a>
 </div>
 <p class="tool-requires">两个压缩包内容相同，任选一个即可。需使用 Windows PowerShell。</p>
 <h2>怎么用</h2>
