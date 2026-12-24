@@ -131,21 +131,70 @@ function validateWish(data,nickname,message) {
 const clean=value=>typeof value==='string'?value.normalize('NFC').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim():'';
 
 const maxBytes=8192;
-async function readBody(stream) {
+async function readBody(stream,limit=maxBytes) {
   if(!stream)return '';
   const reader=stream.getReader();
-  const bytes=new Uint8Array(maxBytes);
+  const bytes=new Uint8Array(limit);
   let size=0;
   while(true) {
     const {value,done}=await reader.read();
     if(done)return new TextDecoder().decode(bytes.subarray(0,size));
-    if(size+value.byteLength>maxBytes) {
+    if(size+value.byteLength>limit) {
       reader.cancel().catch(()=>{});
       return null;
     }
     bytes.set(value,size);
     size+=value.byteLength;
   }
+}
+
+// Simple Newsletter accepts query parameters only. Keep them off the browser
+// URL, never forward headers or redirects, and never echo its personalized text.
+const newsletterFeed='https://shuijing.win/index.xml';
+const subscriptionFailure='暂时无法确认订阅请求，请稍后查看邮箱或重试。';
+const emailPattern=/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+async function subscribe(req,env,send,error){
+  const busy=()=>error('订阅请求过多，请稍后再试。',429);
+  const unavailable=()=>error(subscriptionFailure,503);
+  const invalid=()=>error('请填写有效的邮箱地址。');
+  const limit=1024;
+  if(Number(req.headers.get('Content-Length'))>limit)return error('订阅请求过长。',413);
+  const body=await readBody(req.body,limit);
+  if(body===null)return error('订阅请求过长。',413);
+  let data;
+  try{data=JSON.parse(body)}catch{return invalid()}
+  if(typeof data?.email!=='string'||/[\r\n]/.test(data.email)||
+      ('website' in data&&data.website!=='')||Object.keys(data).some(k=>!['email','website'].includes(k)))
+    return invalid();
+  const email=data.email.trim();
+  if(email.length>254||email.indexOf('@')>64||email.startsWith('.')||email.includes('..')||
+     email.includes('.@')||!emailPattern.test(email))return invalid();
+  const key='subscribe:'+(req.headers.get('CF-Connecting-IP')||'unknown');
+  if(!(await env.POST_LIMIT.limit({key})).success)return busy();
+  const url=new URL('https://simple-newsletter.com/v1/subscriptions/');
+  url.searchParams.set('uri',newsletterFeed);
+  url.searchParams.set('email',email);
+  const response=await fetch(url,{
+    method:'GET',headers:{Accept:'application/json'},cache:'no-store',redirect:'error',
+    credentials:'omit',signal:AbortSignal.timeout(12000)
+  });
+  if(response.status===429)return busy();
+  if(![200,400].includes(response.status)||response.redirected||
+     response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return unavailable();
+  const reply=await readBody(response.body,4096);
+  if(!reply)return unavailable();
+  const {title,detail}=JSON.parse(reply);
+  if(typeof title!=='string'||typeof detail!=='string')return unavailable();
+  if(response.status===200){
+    if(title==='Subscription requested'||title==='An email confirmation has been sent to '+email+'.')
+      return send({ok:true});
+    return unavailable();
+  }
+  // The client should not be able to discover who is already on the list.
+  if(detail==='You are already subscribed to this feed.'||detail==='Subscription already active')return send({ok:true});
+  if(detail==='Invalid email address')return invalid();
+  if(detail.startsWith('Too many requests'))return busy();
+  return unavailable();
 }
 
 export default {
@@ -170,6 +219,12 @@ export default {
     if(origin)headers['Access-Control-Allow-Origin']=origin;
     const send=(body,status=200)=>Response.json(body,{headers,status});
     const error=(message,status=400)=>send({error:message},status);
+    const newsletter=url.searchParams.has('subscribe');
+    if(newsletter){
+      if(!onSite)return error('订阅仅限本站。',403);
+      if(req.method!=='POST')return error('方法不支持。',405);
+      if(url.search!=='?subscribe=1'||req.headers.has('Authorization'))return error('无效的订阅请求。');
+    }
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
     const topic=url.searchParams.get('topic')||'';
@@ -181,7 +236,7 @@ export default {
     if(moderate!==null && (action!==null || wish || !['delete','restore'].includes(moderate) ||
       url.searchParams.getAll('moderate').length!==1 || url.searchParams.getAll('topic').length!==1))
       return error('无效的管理操作。');
-    if(action===null && !wish && !/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
+    if(!newsletter && action===null && !wish && !/^notes\/[a-z0-9-]{1,120}$/.test(topic))return error('文章地址无效。');
     try {
       if(req.method==='GET') {
         if(wish) {
@@ -203,6 +258,7 @@ export default {
       const length=req.headers.get('Content-Length');
       if(length!==null && !/^\d+$/.test(length))return error('请求长度无效。');
       if(Number(length)>maxBytes)return error('请求正文不能超过 8192 字节。',413);
+      if(newsletter)return await subscribe(req,env,send,error);
       if(action!==null){
         if(wish || url.searchParams.getAll('owner').length+url.searchParams.getAll('github').length!==1 ||
           !['start','poll','status','logout'].includes(action))return error('无效的登录操作。');
@@ -279,6 +335,7 @@ export default {
       }
       return item?send({item:wish?item:publicComment(item)},201):error('这条留言刚刚已经发表。',409);
     }catch{
+      if(newsletter)return error(subscriptionFailure,503);
       return error('评论服务暂时不可用，请稍后重试。',503);
     }
   }

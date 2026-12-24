@@ -573,7 +573,89 @@ function zhixu(g,t){
   }
 }
 
-const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu};
+// Drag a note into a little floating editor. Each character depresses a key.
+function quicktype(g,t){
+  const {box,dot,oval,tile}=pen(g), ink='#342958',shadow='#655598',paper='#fff9e8';
+  const plum='#5c49aa',mint='#4edec7',coral='#ff716d',gold='#ffcb68',lilac='#b6aafa';
+  const phase=t%6, u=Math.max(0,Math.min(1,phase-.65)),drag=u*u*(3-2*u);
+  const beat=(phase-2)*6, n=phase<1.65?18:Math.min(18,Math.max(0,floor(beat)+1));
+  // A stepped lilac sky, drifting clouds, and four-point sparkles.
+  ['#8478db','#9184e7','#a696ef','#bca4ef','#d8b2ed','#efbfec','#ffcedd','#ffddd4'].forEach((c,i)=>box(0,12*i,128,12,c));
+  for(let i=0;i<4;i++){
+    const x=(i%2?120:6)+4*sin(t*PI/3+i),y=[52,39,84,77][i];
+    for(const [dx,h] of [[-14,9],[0,15],[13,7]]){
+      oval(x+dx,y,h+3,h,'#ffedda');oval(x+dx+2,y+4,h+3,h,'#ffd9d9');
+    }
+    box(x-25,y,52,16,'#ffd9d9');box(x-29,y+13,59,2,'#fff0d9');
+  }
+  function glint(x,y,r,c=paper){
+    box(x-r,y,2*r+1,1,c);box(x,y-r,1,2*r+1,c);
+    if(r>2)box(x-1,y-1,3,3,c);
+    dot(x,y,gold);
+  }
+  for(const [x,y] of [[16,14],[39,6],[116,18],[110,42],[8,64],[119,72],[26,89],[86,91]]){
+    glint(x,y,2+round(sin(t*PI+x)*1.5));
+  }
+  // Editor window with a raised title strip and a blinking text caret.
+  tile(27,14,79,40,shadow);tile(25,11,79,41,ink);tile(27,13,75,37,paper);
+  box(27,14,75,7,lilac);box(27,20,75,1,ink);
+  [coral,gold,mint].forEach((c,i)=>tile(30+5*i,15,4,4,c));
+  box(57,16,16,2,paper);box(94,17,5,1,plum);
+  const letters=[[14,17,17,17,21,18,13],[0,0,17,17,17,17,15],[4,0,12,4,4,4,14],
+    [0,0,15,16,16,16,15],[16,16,18,20,24,20,18],[31,4,4,4,4,4,4],
+    [0,0,17,17,15,1,14],[0,0,30,17,30,16,16],[0,0,14,17,31,16,15]];
+  for(let i=0;i<Math.min(n,9);i++)letters[i].forEach((bits,j)=>{
+    for(let k=0;k<5;k++)if(bits&(16>>k))dot(35+i*6+k,26+j,i<5?ink:plum);
+  });
+  if(n<=9)box(36+6*n,25,2,9,coral);
+  let x=35,y=37;
+  for(let i=0;i<n-9;i++){
+    const w=[8,5,12,6,9,7,10,6,12][i];
+    if(i===6){x=35;y=43}
+    box(x,y,w,3,[mint,lilac,'#9180d5',gold][i%4]);x+=2+w;
+  }
+  if(n>9&&(n<18||t%1<.6))box(x,y-1,2,5,coral);
+  // Candy keycaps over a deep violet chassis.
+  oval(65,85,48,5,'#b170ac69');tile(18,56,92,30,ink);
+  tile(20,58,88,26,shadow);tile(20,57,88,24,lilac);box(23,58,82,1,paper);
+  const down=beat>=0&&beat<18&&beat%1<.62?[1,7,8,15,19,5,6,10,3,12,17,13,8,2,11,18,14,20][floor(beat)]:-1;
+  for(let j=0;j<3;j++)for(let i=0;i<(j===2?5:11);i++){
+    const id=j*11+i,hit=id===down,x=25+(j===2?[0,1,2,9,10][i]:i)*7,y=60+j*7;
+    const c=id===0?coral:id===20?mint:id===24?gold:id%11===10?'#a99add':paper;
+    const w=id===24?48:6;
+    tile(x,y,w,7,ink);box(x+1,y+4,w-2,2,plum);
+    tile(x,y+(hit?2:0),w,5,hit?coral:c);
+    box(x+1,y+(hit?3:1),w-2,1,'#ffffffaf');
+    if(hit)glint(x+3,y-2,2);
+    else if(w===6)dot(x+2,y+2,shadow);
+  }
+  // The folded page follows the mouse pointer on an arc.
+  if(phase<1.65||phase>=4.4){
+    const x=round(11+(phase<1.65?41*drag:-60*Math.max(0,4.95-phase)));
+    const y=round(22+2*sin(t*PI)-9*sin(drag*PI));
+    tile(x+1,y+2,20,25,shadow);tile(x,y,20,25,ink);
+    box(x+1,y+1,18,23,'#ffdd8e');box(x+2,y+2,15,20,'#fff2bc');
+    box(x+13,y+1,6,6,ink);
+    for(let i=0;i<6;i++){
+      box(x+13,y+1+i,6-i,1,gold);
+      if(i>1)box(x+20-i,y+1+i,i-1,1,'#ffeab2');
+    }
+    for(let i=0;i<4;i++)box(x+4,y+5+i*4,[6,11,9,6][i],2,i?shadow:coral);
+    const a=x+13,b=y+14;
+    for(let j=0;j<13;j++){
+      box(a,b+j,j<=9?j+1:14-j,1,ink);
+      if(j>1&&j<12)box(a+1,b+j,j<=8?j-1:12-j,1,'#ffffff');
+    }
+    for(let i=0;i<6;i++){
+      box(a+3+floor(i/2),b+9+i,5,1,ink);box(a+4+floor(i/2),b+8+i,3,1,'#ffffff');
+    }
+  }else if(phase<2.15){
+    const r=8+(phase-1.65)*35;
+    for(let i=0;i<6;i++)glint(62+round(cos(i*PI/3)*r),33+round(sin(i*PI/3)*r),3,i%2?mint:gold);
+  }
+}
+
+const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype};
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const cards=new Map();
 for(const canvas of document.querySelectorAll('[data-scene]')){

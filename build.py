@@ -56,11 +56,15 @@ def put(path, s):
 for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
-# Publish just the student package, without copying anything else from downloads.
+# Publish only the named releases, never the entire downloads directory.
 student_zip = Path('downloads/zhixu-student.zip')
 (out/student_zip).parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(src/student_zip, out/student_zip)
 student_size = f'{(out/student_zip).stat().st_size / 1024:.1f} KiB'
+qt_zip,qt_rar = (Path('downloads/QuickType.'+ext) for ext in ('zip','rar'))
+for package in (qt_zip,qt_rar):
+    shutil.copyfile(src/package,out/package)
+qt_size = f'{(out/qt_zip).stat().st_size / 1024:.1f} KiB'
 put('.nojekyll','')
 put('robots.txt','User-agent: *\nAllow: /\nSitemap: '+base+'/sitemap.xml\n')
 posts = []
@@ -79,6 +83,11 @@ zhixu = dict(title='知序 · 人工智能概论', cat='工具', date='2026-12-2
              summary='为期末复习做的练习工具。九章 380 道题，逐题看解析，集中重做错题。',
              platform='Windows', text='知序 学生版 1.0 人工智能概论 AI 期末考试 复习 题库 练习 九章 380 题 342 道单选题 38 道多选题 解析 错题重做 免安装 Windows 10 11 .NET Framework 4.8 下载 申请码 激活码 私信')
 posts.insert(0,zhixu)
+quicktype = dict(title='QuickType · 快速打字', cat='工具', date='2026-12-24',
+                 published='2026-12-24T17:30:00+08:00', url='tools/quicktype/',
+                 summary='学习通讨论区粘贴不了草稿？把文字放进 QuickType，点一下开始，它就会在光标处逐字输入。',
+                 platform='Windows', text='QuickType 快速打字 学习通 讨论区 复制 粘贴 光标 文本 自动录入 模拟键盘 AI 草稿 TXT Windows PowerShell 下载')
+posts.insert(0,quicktype)
 posts.append(dict(title='再放一场烟花',cat='互动',date='2026-12-23',summary='把潍坊一中 2024 年跨年夜的祝福，重新放回夜空。',url='fireworks.html',text='潍坊一中 跨年 烟花 祝福'))
 posts.sort(key=lambda p:p['date'],reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
@@ -225,7 +234,8 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span>{icon('out')}</a>'''
 
 def illustration(p):
-    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu'}
+    scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu',
+              'tools/quicktype/':'quicktype'}
     scenes.update({'old/'+row[1]:scene for row,scene in zip(oldposts,('greeting','host','survey'))})
     scene = scenes.get(p['url'], 'reopening')
     w,h = (48,48) if p['url'].startswith('old/') else (128,96)
@@ -253,6 +263,29 @@ page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
 page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
 <div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件。')
+page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool">
+<a class="return" href="../">{icon('back')} 全部工具</a>
+<div class="qt-intro"><div>
+<h1>{esc(quicktype['title'])}</h1>
+<div class="byline">Windows <span>·</span> 本地运行 <span>·</span> 免安装</div>
+</div>{illustration(quicktype)}</div>
+<p>在学习通讨论区写长回复，最怕打好了草稿却没法粘贴。QuickType 可以模拟键盘，把准备好的文字一个字一个字地打到光标所在的位置。</p>
+<div class="tool-download">
+<a href="{prefix}{qt_zip.as_posix()}" download="QuickType.zip">{icon('download')}下载 QuickType</a>
+<span>ZIP · {qt_size}</span>
+<a class="qt-rar" href="{prefix}{qt_rar.as_posix()}" download="QuickType.rar">原版 RAR</a>
+</div>
+<p class="tool-requires">两个压缩包内容相同，任选一个即可。需使用 Windows PowerShell。</p>
+<h2>怎么用</h2>
+<ol>
+<li>解压整个文件夹，双击 <code>QuickType.bat</code>。</li>
+<li>把选中的草稿拖入或粘贴到白色文本框，也可以点「载入文本」打开 .txt 文件。如果用 AI 辅助起草，请先核对内容，并遵守课程要求。</li>
+<li>点「开始输入」或按 <kbd>Ctrl + Alt + T</kbd>。窗口会自动最小化，默认有 <strong>3 秒</strong>时间点进讨论区的输入框。</li>
+<li>等文字输入完再切换窗口。检查一遍，确认无误后自己点发布。</li>
+</ol>
+<aside class="qt-stop"><strong>光标点错了？</strong> 按 <kbd>Ctrl + Alt + X</kbd> 立即停止。也可以从任务栏打开 QuickType，点「停止」。</aside>
+<p class="tool-requires">如果来不及切换窗口，可以调长启动延迟。遇到漏字，把打字间隔调到 50～100 毫秒再试。换行会模拟按下回车，使用前请确认目标输入框的回车行为。</p>
+</article>''',quicktype['summary'],tab='tools/')
 page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <h1>{esc(zhixu['title'])}</h1>
@@ -292,10 +325,11 @@ page('about/','关于',f'''<article class="reading about"><h1>关于水镜</h1>
 page('404.html','未找到页面',f'<div class="reading"><h1>没有找到这一页</h1><p class="prose">也许它还留在<a href="{prefix}old/">旧博客</a>里。</p><a class="return" href="{prefix}">{icon("back")} 回到首页</a></div>')
 feed=[]
 for p in posts:
-    dtm=dt.datetime.fromisoformat(p['date']).replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
+    dtm=dt.datetime.fromisoformat(p.get('published',p['date']))
+    if dtm.tzinfo is None: dtm=dtm.replace(tzinfo=dt.timezone(dt.timedelta(hours=8)))
     link=esc(base+'/'+quote(p['url']))
-    feed.append(f'<item><title>{esc(p["title"])}</title><link>{link}</link><guid>{link}</guid><description>{esc(p["summary"])}</description><pubDate>{format_datetime(dtm)}</pubDate></item>')
-put('index.xml',f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>{name}</title><link>{esc(base)}/</link><description>{esc(description)}</description>{"".join(feed)}</channel></rss>')
+    feed.append(f'<item><title>{esc(p["title"])}</title><link>{link}</link><guid>{link}</guid><category>{esc(p["cat"])}</category><description>{esc(p["summary"])}</description><pubDate>{format_datetime(dtm)}</pubDate></item>')
+put('index.xml',f'<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>{name}</title><language>zh-CN</language><atom:link href="{esc(base)}/index.xml" rel="self" type="application/rss+xml"/><link>{esc(base)}/</link><description>{esc(description)}</description>{"".join(feed)}</channel></rss>')
 tree=(src/'christmas.html').read_text('utf-8').replace('__API__',esc(api)).replace('__BACKUP__',esc(secondary))
 for key,filename in [('STORE','wish-api.js'),('SKY','sky.js'),('RENDER','pine.js'),('WISHES','wishes.js')]:
     data=(src/filename).read_bytes()

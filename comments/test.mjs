@@ -516,3 +516,99 @@ test('Only authenticated owners can hide and restore a comment or reply in its o
   await change(root.id,'restore',legacy);
   assert.deepEqual(await read(),[nested,child,root]);
 });
+
+const subscribeURL=origin+'/api/comments?subscribe=1';
+const subscriber='mail+test@example.org';
+function signup(data={email:subscriber,website:''},opts={}){
+  return worker.fetch(new Request(opts.url??subscribeURL,{
+    method:'POST',headers:{...jsonHeaders,...opts.headers},body:opts.body??JSON.stringify(data)
+  }),{SITE_ORIGIN:origin,POST_LIMIT:opts.limit??env.POST_LIMIT});
+}
+
+test('Email subscriptions send only a fixed feed and address, without D1, session headers, browser redirects or email echoes',async t=>{
+  const calls=[],keys=[];
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    calls.push({url,init});
+    return Response.json({title:'An email confirmation has been sent to '+subscriber+'.',
+      detail:'Please check your inbox (and your spam folder).'});
+  });
+  const result=await signup({email:'  '+subscriber+' ',website:''},{
+    headers:{'CF-Connecting-IP':'192.0.2.11',Cookie:'private=value','User-Agent':'private'},
+    limit:{limit:async({key})=>{keys.push(key);return {success:true}}}
+  });
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('Cache-Control'),'no-store');
+  assert.deepEqual(await result.json(),{ok:true});
+  assert.deepEqual(keys,['subscribe:192.0.2.11']);
+  assert.equal(calls.length,1);
+  const {url,init}=calls[0];
+  assert.equal(url.origin+url.pathname,'https://simple-newsletter.com/v1/subscriptions/');
+  assert.deepEqual([...url.searchParams],[['uri','https://shuijing.win/index.xml'],['email',subscriber]]);
+  assert.deepEqual(init.headers,{Accept:'application/json'});
+  assert.equal(init.method,'GET');
+  assert.equal(init.credentials,'omit');
+  assert.equal(init.redirect,'error');
+  assert.equal(init.cache,'no-store');
+  assert.ok(init.signal instanceof AbortSignal);
+});
+
+test('Subscriptions reject foreign, ambiguous, invalid, oversize and throttled requests before fetching',async t=>{
+  const spy=t.mock.method(globalThis,'fetch',async()=>{throw new Error('Unexpected provider call')});
+  for(const suffix of ['&topic=notes/site','&moderate=delete','&owner=start','&github=logout',
+                       '&subscribe=1','&email=other','&uri=https://other.example']){
+    assert.equal((await signup(undefined,{url:subscribeURL+suffix})).status,400);
+  }
+  assert.equal((await signup(undefined,{url:subscribeURL.slice(0,-1)+'0'})).status,400);
+  assert.equal((await signup(undefined,{url:'https://comments.example/comments?subscribe=1'})).status,403);
+  assert.equal((await siteRequest({url:subscribeURL})).status,405);
+  assert.equal((await signup(undefined,{headers:{origin:'https://other.example'}})).status,403);
+  assert.equal((await signup(undefined,{headers:{Authorization:'Bearer ignored'}})).status,400);
+  assert.equal((await signup(undefined,{headers:{'Content-Type':'text/plain'}})).status,415);
+  assert.equal((await signup(undefined,{headers:{'Content-Length':'1025'}})).status,413);
+  assert.equal((await signup({email:'你'.repeat(360)},{headers:{'Content-Length':'1'}})).status,413);
+  assert.equal((await signup(undefined,{body:'{'})).status,400);
+  for(const email of [undefined,null,[],42,'','.abc@example.org','a@host','mail@example..org',
+    'a'.repeat(65)+'@example.org','name@example.org\r\n','one@example.org,two@example.org']){
+    assert.equal((await signup({email})).status,400);
+  }
+  for(const extra of [{website:'bot'},{uri:'https://other.example'},{message:'text'},{redirect:true}]){
+    assert.equal((await signup({email:subscriber,...extra})).status,400);
+  }
+  assert.equal((await signup(undefined,{limit:{limit:async()=>({success:false})}})).status,429);
+  assert.equal(spy.mock.callCount(),0);
+});
+
+test('Subscriptions conceal existing membership, reject bad responses and never replay a pending write',async t=>{
+  let response;
+  const spy=t.mock.method(globalThis,'fetch',async()=>response());
+  const error=detail=>()=>Response.json({title:'Error: Invalid data',detail},{status:400});
+  for(const [send,expected] of [
+    [()=>Response.json({title:'Subscription requested',detail:'Please check your email'}),200],
+    [error('You are already subscribed to this feed.'),200],
+    [error('Subscription already active'),200],
+    [error('Invalid email address'),400],
+    [error('Too many requests. Please wait a minute and try again.'),429],
+    [()=>new Response(null,{status:429}),429],
+    [error('Failed to load '+subscriber),503],
+    [()=>new Response(subscriber,{status:500}),503],
+    [()=>Response.redirect('https://other.example/'),503],
+    [()=>new Response('<html>'+subscriber+'</html>'),503],
+    [()=>Response.json({title:'Success',detail:subscriber}),503],
+    [()=>Response.json({title:'Subscription requested',detail:'a'.repeat(5000)}),503],
+    [()=>new Response('{',{headers:{'Content-Type':'application/json'}}),503],
+    [()=>{throw new Error('Timeout: '+subscriber)},503]
+  ]){
+    response=send;
+    const before=spy.mock.callCount();
+    const r=await signup();
+    assert.equal(spy.mock.callCount(),before+1);
+    assert.equal(r.status,expected);
+    const data=await r.json();
+    if(expected===200)assert.deepEqual(data,{ok:true});
+    else{
+      assert.deepEqual(Object.keys(data),['error']);
+      assert.match(data.error,/[\u4e00-\u9fa5]/);
+      assert.ok(!data.error.includes(subscriber));
+    }
+  }
+});

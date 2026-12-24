@@ -93,6 +93,16 @@ h1{font-size:clamp(26px,3vw,35px);line-height:1.4}
 .reading{max-width:100%}
 .reading h1{margin:34px 0 16px}
 .tool-detail{line-height:1.9}
+.qt-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:26px 0}
+.qt-intro .surface{width:clamp(112px,23%,165px);aspect-ratio:4/3;border-radius:14px;flex:none}
+.qt-tool .qt-intro h1{margin:0 0 8px;line-height:1.32}
+.qt-tool .qt-intro .byline{margin:0;flex-wrap:wrap;gap:4px 8px}
+.tool-download a.qt-rar{padding:0 3px;color:var(--soft);background:none;font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:4px}
+.tool-download a.qt-rar:hover{color:var(--accent)}
+.qt-tool kbd,.qt-tool code{font:500 .92em/1.6 ui-monospace,Consolas,monospace;white-space:nowrap;background:var(--tint);border-radius:5px;padding:2px 5px}
+.qt-stop{padding:14px 18px;border-radius:12px;background:var(--tint);font-size:15px;margin:22px 0 14px}
+.qt-stop kbd{background:var(--card);border:1px solid var(--line)}
+@media(max-width:560px){.qt-intro{gap:10px}.qt-tool .qt-intro h1{font-size:clamp(18px,4.6vw,23px)}.qt-intro .surface{width:24%;border-radius:8px}.qt-tool .qt-intro .byline{gap:3px;font-size:12px}}
 .tool-detail .byline{margin:0 0 24px;gap:10px}
 .tool-detail p+p{margin-top:10px}
 .tool-download{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:26px 0 12px}
