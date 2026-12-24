@@ -1,0 +1,61 @@
+.atlas{--pad:clamp(17px,3vw,28px);--sea:color-mix(in srgb,var(--card) 55%,var(--paper));--land:color-mix(in srgb,var(--soft) 16%,var(--card));font-variant-numeric:tabular-nums}
+.atlas .headline select,.atlas button{font:inherit;color:inherit}
+.atlas .headline select{font-size:14px;background:var(--card);color:var(--soft);padding:7px 10px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.map-card,.rank-card{background:var(--card);border-radius:17px;box-shadow:0 3px 24px #141c2e06;overflow:hidden}
+.map-card{padding:var(--pad) var(--pad) 18px}
+.atlas-top,.map-base,.map-tabs,.scale,.rank-top,.city-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.atlas-top,.map-base{justify-content:space-between}
+.atlas-top strong{font-size:clamp(28px,4vw,36px);line-height:1.2;letter-spacing:-.03em;margin-right:4px}
+#scope-unit,.atlas-summary,.map-base,.atlas-note,.rank-card p{color:var(--soft);font-size:13px}
+.atlas-summary{margin:8px 0 18px;min-height:22px}
+.map-tabs{background:var(--tint);padding:3px;border-radius:11px;gap:0}
+.map-tabs button{font-weight:550;font-size:14px;border-radius:8px;min-height:33px;padding:0 17px;color:var(--soft)}
+.map-tabs button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 4px #0002;color:var(--ink)}
+.map-wrap{position:relative;isolation:isolate;background:var(--sea);border-radius:13px;overflow:hidden}
+#map-stage{aspect-ratio:2/1;position:relative;overflow:hidden}
+.atlas.china #map-stage{aspect-ratio:1.54}
+#land{position:absolute;inset:0;display:block;overflow:hidden;width:100%;height:100%;min-height:0;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#land path{stroke:var(--sea);stroke-width:.65;vector-effect:non-scaling-stroke;stroke-linejoin:round;fill-rule:evenodd;cursor:pointer;outline:none}
+#land path:is(.active,:focus-visible){stroke:var(--ink);stroke-width:1.5}
+#land circle{stroke:var(--card);stroke-width:1.8;vector-effect:non-scaling-stroke;fill:#ff754d;cursor:pointer}
+#land circle.on{stroke:var(--ink);fill:#ff9f67}
+#land text{pointer-events:none;fill:var(--ink);stroke:var(--card);stroke-width:5;paint-order:stroke;stroke-linejoin:round;font-size:24px;font-weight:650}
+#land.zoomed{cursor:grab;touch-action:none}
+#land.dragging,#land.dragging path{cursor:grabbing}
+.map-tools{position:absolute;right:9px;bottom:9px;border-radius:9px;background:var(--card);display:grid;box-shadow:0 1px 8px #14172912;border:1px solid var(--line);overflow:hidden}
+.map-tools button{font-size:18px;display:grid;place-items:center;width:32px;min-height:31px;line-height:1}
+.map-tools button:hover{background:var(--tint)}
+.map-tools button:disabled{opacity:.4;cursor:default}
+#tip{pointer-events:none;position:absolute;top:8px;left:10px;max-width:calc(100% - 24px);box-shadow:0 2px 8px #16172818;background:var(--card);padding:4px 10px;border-radius:7px;font-size:13px;line-height:1.75}
+.map-base{margin:12px 0 0;font-size:12px}
+.scale{gap:3px}.scale i{width:13px;height:9px;border-radius:2px}.scale i:first-child{margin-left:3px}.scale i:last-child{margin-right:3px}
+.rank-card{margin-top:18px;padding:20px var(--pad)}
+.rank-top h2{font-size:18px;margin:0 auto 0 0}
+.rank-top button,.atlas-error button,#more{font-size:13px;color:var(--accent);min-height:34px}
+.rank-top button+button:not([hidden]){margin-left:6px}
+.rank-card p{margin:3px 0 12px}
+#ranks{margin:8px 0 0;list-style:none;padding:0}
+#ranks li{border-top:1px solid var(--line)}
+#ranks li:first-child{border-top:0}
+#ranks .place{width:100%;display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) minmax(60px,34%) minmax(50px,auto) 14px;text-align:left;font-size:14px;gap:12px;min-height:46px;padding:7px 0}
+#ranks button:hover,.rank-top button:hover,.atlas-note a:hover{color:var(--accent)}
+.place small,.place em,.place .chev{color:var(--soft);font-size:12px;font-style:normal}
+.place b{text-align:right;font-weight:550}.place .chev{font-size:17px}
+.place .pname{overflow-wrap:anywhere}.place small{margin-left:8px;font-size:12px}
+.place .track{height:5px;background:var(--tint);border-radius:4px;position:relative}
+.place .track i{display:block;background:var(--accent);opacity:.78;height:100%;min-width:3px;border-radius:4px}
+#more{display:block;margin:12px auto 0}
+.atlas-note{font-size:12px;line-height:1.85;margin:19px 4px}.atlas-note p+p{margin-top:4px}
+.atlas-note a{text-decoration:underline;text-underline-offset:3px}
+.atlas-error{font-size:13px;color:var(--soft)}.atlas-error button{margin-left:12px}
+@media(max-width:600px){
+ .map-card{padding-bottom:14px}.map-tabs button{padding:0 13px}
+ .atlas-summary,.rank-card p{font-size:12px}
+ .map-wrap{margin:0 -9px}#map-stage{aspect-ratio:1.65}.atlas.china #map-stage{aspect-ratio:1.13}
+ .map-tools{display:flex;right:4px;bottom:4px}
+ .map-tools button{width:30px;min-height:28px}
+ .map-base{font-size:11px;gap:5px}.scale i{width:10px}
+ #ranks .place{grid-template-columns:15px minmax(0,1fr) 20% minmax(32px,auto) 10px;gap:7px}
+ .rank-top h2{font-size:16px}.place small{display:block;margin:1px 0 0}
+ .rank-card{padding-top:15px}.atlas-top strong{font-size:26px}
+}

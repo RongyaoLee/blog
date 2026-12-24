@@ -27,6 +27,7 @@ name = '水镜手记'
 description = 'Shuijing 的个人博客，收录随笔、工具、互动作品和自 2022 年起的旧站存档。'
 icons = {
     'eye':'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+    'globe':'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
     'copy':'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/>',
     'spark':'<path d="M10 3c1 6.5 2.7 8 8 9-5.3 1-7 2.5-8 9-1-6.5-2.7-8-8-9 5.3-1 7-2.5 8-9Z"/><path d="M19 2v6m-3-3h6"/>',
     'envelope':'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/>',
@@ -111,6 +112,7 @@ for title, path, date in oldposts:
     text=next((q.get('contents','') for q in original if q.get('title','').replace(' ','')==title.split(' · ')[0].replace(' ','')), '')
     search.append(dict(title=title,url='old/'+path,cat='旧博客',date=date,text=text))
 search.append(dict(title='订阅更新',url='subscribe/',cat='订阅',date='',text='提醒 订阅 AI 智能体 提示词 DeepSeek ChatGPT Claude RSS'))
+search.append(dict(title='访问足迹',url='visits/',cat='统计',date='',text='访问量 地图 统计 城市 地区 省份 浏览量 世界 中国'))
 put('search.js','window.journalData='+json.dumps(search,ensure_ascii=False).replace('<','\\u003c')+';')
 # Each revision has its own public filename, so an old cached sheet cannot
 # style a newly deployed layout. Keep the originals for older bookmarks.
@@ -194,9 +196,9 @@ def comments(path,root):
 </section>
 <script defer fetchpriority="low" src="{root}{thread_script}"></script>'''
 
-site_views = '''<span class="site-views" data-views hidden title="全站浏览次数，今日按北京时间统计">
-<span>总访问 <b data-count="total"></b></span><span>今日 <b data-count="today"></b></span></span>'''
-page_views = f'''<span class="page-views" data-views hidden title="本页阅读次数">{icon('eye')}<span><b data-count="page"></b> 次阅读</span></span>'''
+site_views = f'''<a class="site-views" href="{prefix}visits/" data-views hidden title="查看世界和中国访问地图">
+{icon('globe')}<span>总访问 <b data-count="total"></b></span><span>今日 <b data-count="today"></b></span><span class="map-a11y">查看访问地图</span></a>'''
+page_views = f'''<a class="page-views" href="{prefix}visits/" data-views hidden title="本页阅读次数 · 查看全站访问地图">{icon('eye')}<span><b data-count="page"></b> 次阅读</span></a>'''
 
 def page(path, heading, body, desc=description,tab=None):
     root='../'*path.count('/') or './'
@@ -212,6 +214,8 @@ def page(path, heading, body, desc=description,tab=None):
     page_css = critical_css
     if path=='subscribe/':
         page_css += '\n' + (src/'subscribe.css').read_text('utf-8')
+    if path=='visits/':
+        page_css += '\n' + (src/'visits.css').read_text('utf-8')
     if 'data-topic=' in body:
         page_css += '\n' + (src / 'emoji.css').read_text('utf-8')
     title=(heading+' · ' if heading else '')+name
@@ -340,6 +344,16 @@ for year,items in sorted(by_year.items(),reverse=True):
     archive+=f'<h2 id="y{year}">{year}</h2>'+''.join(row(p,'../') for p in items)
 archive+=f'<h2>旧博客</h2><a class="oldline" href="../old/">回到最初的 Shuijing’s Blog {icon("out")}</a></section>'
 page('archive/','归档',archive)
+atlas = (src/'visits.html').read_text('utf8')
+for key,filename in [('LOGIC','visits.js'),('CITIES','visit-cities.js'),('WORLD','visits-world.json'),('CHINA','visits-china.json'),('POINTS','visit-points.json')]:
+    data=(src/filename).read_bytes()
+    f=Path(filename)
+    asset=f'{f.stem}-{zlib.crc32(data):08x}{f.suffix}'
+    (out/'visits').mkdir(exist_ok=True)
+    (out/'visits'/asset).write_bytes(data)
+    atlas=atlas.replace('__'+key+'__',asset)
+atlas=atlas.replace('__CREDITS__',profile+'/blog/blob/main/map-credits.md')
+page('visits/','访问足迹',atlas,'在世界和中国地图上查看水镜手记的访问地区和城市。')
 page('about/','关于',f'''<article class="reading about"><h1>关于水镜</h1>
 <div class="prose"><p>你好，我是 Shuijing。</p>
 <p>2022 年 12 月 21 日，我在这里开了一个博客。</p>

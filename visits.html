@@ -1,0 +1,51 @@
+<section class="atlas" id="atlas" data-world="__WORLD__" data-china="__CHINA__" data-points="__POINTS__">
+  <div class="headline">
+    <h1>访问足迹</h1>
+    <select aria-label="统计时段" id="period">
+      <option value="live">本站统计</option><option value="past">历史快照</option>
+    </select>
+  </div>
+  <div class="map-card">
+    <div class="atlas-top">
+      <div><strong id="scope-total">—</strong><span id="scope-unit"> 次浏览</span></div>
+      <div class="map-tabs" role="group" aria-label="地图范围">
+        <button type="button" id="world-mode" aria-pressed="true">世界</button>
+        <button type="button" id="china-mode" aria-pressed="false">中国</button>
+      </div>
+    </div>
+    <div class="atlas-summary" id="coverage" aria-live="polite">正在加载访问数据…</div>
+    <div class="map-wrap">
+      <div id="map-stage"><svg id="land" xmlns="http://www.w3.org/2000/svg" aria-label="访问分布图" role="group"></svg></div>
+      <div class="map-tools">
+        <button type="button" id="in" aria-label="放大地图" title="放大">+</button>
+        <button type="button" id="out" aria-label="缩小地图" title="缩小">−</button>
+        <button type="button" id="reset" aria-label="复位地图" title="复位"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg></button>
+      </div>
+      <div id="tip" hidden></div>
+    </div>
+    <div class="map-base">
+      <span id="map-hint">点选地区，查看城市分布</span>
+      <span class="scale" aria-label="颜色越深，访问越多">少<i></i><i></i><i></i><i></i><i></i>多</span>
+    </div>
+    <div class="atlas-error" hidden role="status"><span></span><button id="retry">重试</button></div>
+  </div>
+  <section class="rank-card">
+    <div class="rank-top">
+      <h2 id="rank-title">国家和地区</h2>
+      <button id="up" hidden>返回全部</button>
+      <button id="drill" hidden>查看中国地图</button>
+      <button id="cities" hidden>按城市查看</button>
+    </div>
+    <p id="rank-info" aria-live="polite"></p>
+    <ol id="ranks"></ol>
+    <button type="button" id="more" hidden>显示更多</button>
+  </section>
+  <div class="atlas-note">
+    <p id="period-note"></p>
+    <p>根据访问 IP 估算的地区可能是运营商或代理服务器所在城市。这里只保存各地的浏览次数，不保存完整 IP。圆点标记城市中心。</p>
+    <a href="__CREDITS__" target="_blank" rel="noopener">底图与城市数据来源</a>，仅作访问分布示意。
+  </div>
+  <noscript>请启用 JavaScript 查看访问地图。</noscript>
+</section>
+<script defer src="__CITIES__"></script>
+<script defer src="__LOGIC__"></script>
