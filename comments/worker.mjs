@@ -1,5 +1,6 @@
 // GitHub Pages serves the journal. Only this Worker writes to D1.
 import {handleOwner,getIdentity} from './owner.mjs';
+import {handleBoard} from './board.mjs';
 const provinces = {
   AH:'安徽',BJ:'北京',CQ:'重庆',FJ:'福建',GD:'广东',GS:'甘肃',GX:'广西',
   GZ:'贵州',HA:'河南',HB:'湖北',HE:'河北',HI:'海南',HK:'香港',HL:'黑龙江',
@@ -172,6 +173,13 @@ export default {
     const error=(message,status=400)=>send({error:message},status);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(!['GET','POST'].includes(req.method))return error('方法不支持。',405);
+    if(url.searchParams.has('board')){
+      try{
+        return await handleBoard(req,env,{params:url.searchParams,send,error,readBody,maxBytes});
+      }catch{
+        return error('画板暂时无法同步，请稍后再试。',503);
+      }
+    }
     const topic=url.searchParams.get('topic')||'';
     const wish=topic==='christmas/2026';
     const publicLogin=url.searchParams.has('github');

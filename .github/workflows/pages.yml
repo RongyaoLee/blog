@@ -32,6 +32,7 @@ jobs:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           node comments/test.mjs
+          node comments/board.test.mjs
           node comments/owner.test.mjs
           node comments/ui.test.cjs
           python3 -m venv "$RUNNER_TEMP/blog"

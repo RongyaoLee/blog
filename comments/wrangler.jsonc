@@ -25,6 +25,14 @@
         "limit": 5,
         "period": 60
       }
+    },
+    {
+      "name": "BOARD_LIMIT",
+      "namespace_id": "581425923",
+      "simple": {
+        "limit": 40,
+        "period": 60
+      }
     }
   ],
   "routes": [
