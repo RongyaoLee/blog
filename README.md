@@ -15,9 +15,16 @@
 | 旧博客 | `old/` | Hugo 与 Tokiwa 主题的旧站，含唯我学社和独立页面 |
 | [圣诞许愿树](https://shuijing.win/christmas/) | `christmas/` | 拖动树冠，点彩蛋读祝福，点星星让灯光散开 |
 | 跨年烟花 | `fireworks.html` | 点击夜空放烟花，也可以暂停 |
-| RSS | `index.xml` | 订阅新文章与作品 |
+| [订阅更新](https://shuijing.win/subscribe/) | `subscribe/` | 自定义 AI 提醒时间、复制提示词或获取 RSS 地址 |
+| RSS | `index.xml` | 订阅新文章、工具与互动作品 |
 
 按 `/` 或点击放大镜可搜索新旧文章。搜索索引在第一次打开搜索框时加载。按 `Esc` 关闭搜索。导航栏可切换浅色和深色。首页的分类按钮可以筛选随笔、工具和互动作品。
+
+## 订阅更新
+
+[订阅页](https://shuijing.win/subscribe/) 可以生成一段提示词，默认让助手每天北京时间 09:00 检查更新。是否能定时检查取决于助手的联网、定时任务和记忆能力。读者只在自己的助手里创建任务，博客不会获得聊天权限。
+
+[RSS](https://shuijing.win/index.xml) 与 [纯文本更新列表](https://shuijing.win/updates.txt) 来自同一份文章和作品清单，均不收录评论或旧站存档。RSS 以原文链接去重，纯文本列表展示最新 50 条。新内容可用带时区的 `published` 标记首次发布时间，重新构建时不要改动已发布项目的链接和时间。
 
 ## 工具下载
 
@@ -31,7 +38,7 @@
 
 头像原图保存在 `avatar.png`，页面显示透明的 `avatar.webp`，添加到手机主屏幕时使用 `touch.png`。全站标签页使用同一张头像的 `favicon.png`（64 像素）和 `favicon.ico`（16、32、48 像素）版本。更换头像时请同步更新这些文件。简介写在 [build.py](./build.py) 的 `profile` 区域。桌面左侧为静态透明头像、简介与导航，右侧是新文章和旧博客精选。手机上个人资料移至顶部。
 
-侧栏的 GitHub 图标链接到仓库所有者的主页。[pixels.js](./pixels.js) 绘制首页像素动画。窗边的电脑、校园烟花、灯笼、蝙蝠和地图分别对应五篇内容。离开屏幕时暂停播放，开启系统的“减少动态效果”后显示静帧。为新文章自定义封面时，在 `pixels.js` 中添加场景，并在 `build.py` 的 `illustration()` 中关联文章路径。
+侧栏的 GitHub 图标链接到仓库所有者的主页。[pixels.js](./pixels.js) 绘制首页像素动画。QuickType 的键盘、窗边的电脑、校园烟花和圣诞树等场景分别对应各自的内容。离开屏幕时暂停播放，开启系统的“减少动态效果”后显示静帧。为新文章自定义封面时，在 `pixels.js` 中添加场景，并在 `build.py` 的 `illustration()` 中关联文章路径。
 
 ## 写一篇新文章
 
@@ -57,7 +64,7 @@
 
 ## 评论
 
-旧博客只读，保留文章与原有排版。[首页留言板](https://shuijing.win/#comments)和每篇新文章的评论相互独立。匿名留言不需要登录，昵称选填，打开评论区时头像随机生成，点头像会随机更换，点「选头像」可以指定一张。「精选、动漫、人物、猫咪、动物」五组共 52 个静态像素头像。`portraits.webp` 和 `extras.webp` 为 4×4 图集，`anime.webp` 为 3×3，`special.webp` 为 2×2。奶龙的头像沿用原来的编号，图案已切换到 `special.webp` 第一格。更新时请保持原顺序。每次发表成功后，下一条评论会分配一个新头像。未发出的正文暂存在当前标签页的会话存储中，成功后清空，断线时不会自动重发。「表情」可在光标处插入 Emoji、符号和颜文字，最近使用的选择只保存在当前浏览器。留言公开显示浏览器主版本和 IP 属地。数据库不保存 IP、完整浏览器标识或邮箱。
+旧博客只读，保留文章与原有排版。[首页留言板](https://shuijing.win/#comments)和每篇新文章的评论相互独立。匿名留言不需要登录，昵称选填，打开评论区时头像随机生成，点头像会随机更换，点「选头像」可以指定一张。「精选、动漫、人物、猫咪、动物」五组共 52 个静态像素头像。`portraits.webp` 和 `extras.webp` 为 4×4 图集，`anime.webp` 为 3×3，`special.webp` 为 2×2。奶龙的头像沿用原来的编号，图案已切换到 `special.webp` 第一格。更新时请保持原顺序。每次发表成功后，下一条评论会分配一个新头像。未发出的正文暂存在当前标签页的会话存储中，成功后清空，断线时不会自动重发。「表情」可在光标处插入 Emoji、符号和颜文字，最近使用的选择只保存在当前浏览器。留言公开显示浏览器主版本和 IP 属地。Chrome、Edge、微信、Safari、QQ 浏览器、Firefox、Opera 和 Samsung Internet 使用内嵌 SVG 小图标。数据库不保存 IP、完整浏览器标识或邮箱。
 
 [评论服务](./comments/) 使用 Cloudflare Worker 和 D1。将 Workers 项目的根目录设为 `comments`，启用 D1 绑定 `DB` 和限流绑定 `POST_LIMIT`，`SITE_ORIGIN` 已限定为 `https://shuijing.win`（只含协议和主机，多个来源以英文逗号隔开）。在 Cloudflare 的构建设置中配置加密变量 `D1_ID`，构建命令为 `node bind.mjs`，部署命令为 `npx wrangler deploy`。第一次读取时自动建表。`comments-edge` 是 Cloudflare Pages 的备用入口，它通过服务绑定调用同一个 Worker，不保留另一份评论。主域名通过 Cloudflare 代理，将 `https://shuijing.win/api/comments*` 路由到评论 Worker。仓库根目录的 `comments-api.txt` 使用 `/api/comments`，评论与圣诞祝福优先访问同域接口。读取失败时尝试备用入口，写入只发送到已选中的服务，不自动重发。留空会隐藏整个表单，不会删除历史留言。
 

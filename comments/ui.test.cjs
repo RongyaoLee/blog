@@ -87,6 +87,7 @@ function page(topic, hasBackup = false, local = new Map()) {
   if (hasBackup) area.dataset.secondary = secondary;
   document.querySelector = key => key === '.comments[data-api]' ? area : null;
   document.createElement = tag => new Element(tag);
+  document.createElementNS = (namespaceURI,tag) => Object.assign(new Element(tag),{namespaceURI});
   area.querySelector = key => ({form,'.thread':list,'.sj-more':more,'.sj-notice':notice,'.sj-result':result,
     '.sj-login':login,'.sj-owner-panel':panel,'.sj-undo':undo})[key];
   form.querySelector = key => ({'.sj-shuffle':shuffle,'[type="submit"]':send,'.sj-browse':browse,'#sj-avatars':gallery,'.sj-styles':styles,
@@ -558,6 +559,36 @@ async function checkOwner() {
   expired.verifyRoutes();
   console.log('PASS owner: public badge, login, cancel, confirm delete, undo, legacy and expired session');
 }
+async function checkBrowserMarks() {
+  const p=page('notes/browsers');
+  const labels=['Chrome 131','Edge 129','微信 8','Safari 18','QQ 浏览器 14','Opera 114','Firefox 133','Samsung Internet 27'];
+  const entry=(browser,idx)=>({id:101+idx,nickname:'访客',message:'评论',created:Date.now(),avatar:1,
+    browser,region:idx===1?'':'山东'});
+  p.calls[0].reply({items:[...labels.map(entry),entry('',8),entry('Mozilla/5.0 Chrome/129',9)],more:false});
+  await tick();
+  const signatures=new Set();
+  for (const [i,label] of labels.entries()) {
+    const meta=findClass(rowFor(p,101+i),'sj-meta').children[0];
+    assert.equal(contents(meta),label+(i===1?'':' · IP 属地 山东'));
+    const browser=findClass(meta,'sj-browser');
+    assert.equal(contents(browser),label);
+    const svg=browser.children[0];
+    assert.equal(svg.tag,'svg');
+    assert.equal(svg.namespaceURI,'http://www.w3.org/2000/svg');
+    assert.equal(svg['aria-hidden'],'true');
+    assert.equal(svg.focusable,'false');
+    assert.ok(svg.children.length && svg.children.every(path=>
+      path.tag==='path' && path.namespaceURI===svg.namespaceURI && path.d && path.fill));
+    signatures.add(svg.children.map(path=>path.d).join(' '));
+  }
+  assert.equal(signatures.size,labels.length);
+  for (const id of [109,110]) {
+    const meta=findClass(rowFor(p,id),'sj-meta').children[0];
+    assert.equal(contents(meta),'IP 属地 山东');
+    assert.ok(!findClass(meta,'sj-browser'));
+  }
+  console.log('PASS browser metadata: eight distinct local SVGs, accessible labels, optional region and no raw UA');
+}
 async function checkGitHub() {
   const topic='notes/github',local=new Map(), p=page(topic,true,local);
   const identity={owner:false,login:'reader-1',githubId:654321};
@@ -652,4 +683,5 @@ async function checkGitHub() {
   await checkPagination();
   await checkOwner();
   await checkGitHub();
+  await checkBrowserMarks();
 })().catch(err => { console.error(err); process.exitCode = 1; });

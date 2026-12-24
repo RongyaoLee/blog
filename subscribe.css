@@ -1,0 +1,26 @@
+.subscribe{font-size:15px;line-height:1.8}
+.subscribe h1{margin:0 0 6px;font-size:clamp(24px,4vw,30px);letter-spacing:-.04em}
+.subscribe p{color:var(--soft)}
+.subscribe section{border-top:1px solid var(--line);padding-top:24px;margin-top:26px;min-width:0}
+.subscribe h2{display:flex;align-items:center;gap:10px;font-size:18px;margin:0 0 8px}
+.subscribe h2 .i{color:var(--accent);width:21px;height:21px;flex:none}
+.subscribe .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+.subscribe .row label{display:flex;flex:1 1 auto;align-items:center;gap:9px;font-size:14px}
+.subscribe input,.subscribe textarea{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--tint);color:var(--ink);font:inherit;min-width:0;max-width:100%;line-height:1.4}
+.subscribe input{flex:1 1 180px;min-height:44px;font-size:16px}
+.subscribe input[type=time]{flex:0 1 auto;padding:7px 10px;font-variant-numeric:tabular-nums}
+.subscribe button{display:inline-flex;justify-content:center;align-items:center;gap:7px;background:var(--ink);color:var(--card);border-radius:10px;padding:0 16px;min-height:44px;font-size:14px;font-weight:550;white-space:nowrap}
+.subscribe button:is(:hover,:focus-visible){background:var(--accent);color:var(--card)}
+.subscribe button:disabled{opacity:.6;cursor:wait}
+.subscribe .row .i{width:16px;height:16px}
+.subscribe .small,.subscribe summary,.subscribe [role=status]{font-size:13px;line-height:1.7}
+.subscribe .small,.subscribe details{margin-top:10px}
+.subscribe summary{cursor:pointer;color:var(--soft);width:fit-content;padding:4px 0}
+.subscribe textarea{margin-top:8px;width:100%;resize:vertical;font-size:14px;line-height:1.75}
+.subscribe a,.subscribe [role=status],.subscribe summary:hover{color:var(--accent)}
+.subscribe a{text-decoration:underline;text-underline-offset:3px}
+.subscribe [role=status]:not(:empty){margin-top:10px}
+.subscribe #feed-url{font:14px ui-monospace,Consolas,monospace}
+.subscribe #copy-feed{background:var(--tint);color:var(--ink)}
+.subscribe #copy-feed:hover{color:var(--accent)}
+@media(max-width:510px){.subscribe .row{gap:8px}.subscribe .row label,.subscribe .row button,.subscribe .row>input{flex-basis:100%;width:100%}.subscribe section{padding-top:20px;margin-top:20px}.subscribe input[type=time]{margin-left:auto}.subscribe textarea{font-size:16px}}

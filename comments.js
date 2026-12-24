@@ -654,6 +654,73 @@ async function api(url,body,timeoutMs=14000,session="") {
     return data;
   }finally{clearTimeout(timeout)}
 }
+// Match only the short browser labels the Worker publishes. SVG artwork is local.
+const disc=(x,y,r)=>'M'+(x-r)+' '+y+'a'+r+' '+r+' 0 1 0 '+(2*r)+' 0a'+r+' '+r+' 0 1 0 '+(-2*r)+' 0Z';
+const browserMarks=new Map([
+  ['Chrome',[
+    ['#e94235','M2.47 6.5A11 11 0 0 1 22 7.4H12L8 14.3Z'],
+    ['#fbbc04','M22 7.4A11 11 0 0 1 12 23L16 9.7 12 7.4Z'],
+    ['#30a753','M12 23A11 11 0 0 1 2.47 6.5L8 14.3 16 14.3Z'],
+    ['white',disc(12,12,5)],['#2781ee',disc(12,12,3.8)]
+  ]],
+  ['Edge',[
+    ['#147cd9','M1 12C1 5 6 1 12 1L12 7C5 8 8 19 21.8 16.7A11 11 0 0 1 1 12Z'],
+    ['#1557af','M4 17C4 12 7 9 10 9C6 15 16 18.5 21.8 16.7C19 22 6 24 4 17Z'],
+    ['#1cc495','M1 12C1 5 6 1 12 1C19 1 23 6 23 11C23 16 15 16 13 13C16 13 17 8 12 8C6 6 3 10 1 12Z'],
+    ['#18b4e4','M1 12C2 4 14 2 15.6 10C12 6 4 10 3.8 19A11 11 0 0 1 1 12Z']
+  ]],
+  ['微信',[
+    ['#08bf61',disc(12,12,11)],
+    ['white','M6 14Q1 11 5 7Q8 4 13 6Q15 7 15.4 9C10 9 8.5 12 9 14.8L7.6 14.6 5.3 16Z'],
+    ['white','M17.3 18.2C10 20 7.5 12 13 10.5C19 8.3 23.5 14 19 17.3L19.6 19.5Z'],
+    ['#08ac55',disc(7.4,9.1,1)+disc(11.6,9.1,1)+disc(13.3,13.4,.9)+disc(17.3,13.4,.9)]
+  ]],
+  ['Safari',[
+    ['#189ef3',disc(12,12,11)],
+    ['#1874e8','M1 12A11 11 0 0 0 23 12Z'],
+    ['white','M11.3 2H12.7V5H11.3ZM11.3 19H12.7V22H11.3ZM2 11.3H5V12.7H2ZM19 11.3H22V12.7H19ZM5 5L7.5 6.4L6.4 7.5ZM19 19L16.5 17.6L17.6 16.5ZM4.7 19.3L10 10L14 14Z'],
+    ['#ff393b','M19.3 4.7L10 10L14 14Z']
+  ]],
+  ['QQ 浏览器',[
+    ['#138bff',disc(11.5,11.5,10.5)],
+    ['#1257df','M1 11A10.5 10.5 0 0 0 21 16L8 16Q3 13 1 11Z'],
+    ['white',disc(11.5,11.5,6.2)],
+    ['#22ccff','M11 13Q21 11 23 22Q19 18 15 17Z']
+  ]],
+  ['Opera',[
+    ['#f52a4e','M12 1C26 1 26 23 12 23S-2 1 12 1M12 4C5 4 5 20 12 20S19 4 12 4'],
+    ['#c60034','M12 1C26 1 26 23 12 23C21 21 21 3 12 1Z']
+  ]],
+  ['Firefox',[
+    ['#ff6718','M2 7L5 8Q8 4 12 7L8 10Q15 18 18 11L14 1C29 9 23 23 12 23C3 23-1 14 2 7Z'],
+    ['#6740de',disc(12,13,6.8)],
+    ['#ff3357','M4 4L6 7Q8 5 11 6L9 8L12 9.5L10 11C7 10 5 14 9 15Q12 16 14 14Q15 18 10 19Q17 21 19 15C20 22 9 25 4 19Q-1 14 4 4Z'],
+    ['#ffb22b','M2 11C1 18 10 25 17 17C21 13 12 11 14 1Q16 5 19 7C26 14 21 22 12 23Q1 23 2 11Z']
+  ]],
+  ['Samsung Internet',[
+    ['#825bee',disc(12,12,11)],
+    ['#5849dc','M1 12A11 11 0 0 0 23 12Z'],
+    ['white',disc(12,12,5)],
+    ['#6546de','M6 13Q12 12 18 9L18 11Q11 15 6 15Z'],
+    ['white','M6 12C-4 20 27 6 16 8C30 3 14 17 4 17Q0 16 6 12Z']
+  ]]
+]);
+function browserLabel(label){
+  if(typeof label!=='string')return;
+  const layers=browserMarks.get(label.replace(/ [0-9]{1,4}$/,''));
+  if(!layers)return;
+  const ns='http://www.w3.org/2000/svg', icon=document.createElementNS(ns,'svg');
+  icon.setAttribute('viewBox','0 0 24 24');
+  icon.setAttribute('width','15');icon.setAttribute('height','15');
+  icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
+  for(const [color,d] of layers){
+    const path=document.createElementNS(ns,'path');
+    path.setAttribute('fill',color);path.setAttribute('d',d);icon.append(path);
+  }
+  const tag=make('span','sj-browser');
+  tag.append(icon,label);
+  return tag;
+}
 const when=new Intl.DateTimeFormat('zh-CN',{
   year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false
 });
@@ -681,7 +748,6 @@ function render(item,prepend=false){
   if(item.isOwner===true)title.append(badge());
   else if(verified)title.append(githubLink(item.githubLogin));
   title.append(date);
-  const tags=[item.browser,item.region?'IP 属地 '+item.region:''].filter(Boolean);
   body.append(title);
   const quote=item.reply?make('blockquote','sj-quote'):null;
   if(quote)body.append(quote);
@@ -690,7 +756,13 @@ function render(item,prepend=false){
   reply.type='button';
   reply.setAttribute('aria-label','回复 '+item.nickname);
   reply.onclick=()=>address(item);
-  if(tags.length)line.append(make('small','',tags.join(' · ')));
+  const browser=browserLabel(item.browser);
+  if(browser||item.region){
+    const meta=make('small');
+    if(browser)meta.append(browser);
+    if(item.region)meta.append((browser?' · ':'')+'IP 属地 '+item.region);
+    line.append(meta);
+  }
   const actions=make('div','sj-actions');
   const record={actions,reply,quote,row,item,children,branch};
   records.set(item.id,record);

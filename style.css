@@ -155,7 +155,7 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
  .tools{grid-area:1/3;border:0;padding:0;margin:0;display:flex;gap:var(--tool-gap)}
  .tools span{display:none}
  nav{display:flex;align-items:center;justify-content:space-between;gap:6px}nav a{font-size:14px;gap:6px}
- nav a:last-child,nav .i-out{display:none}nav .i{width:16px}
+ nav .nav-long,nav .i-out{display:none}nav .i{width:16px}
  .headline{margin-bottom:14px}.headline h1,.headline h2{font-size:18px}
  .filters button{padding:0 10px;font-size:13px}
  .pieces{gap:16px}.copy{padding:16px 14px}.copy h2{font-size:19px;margin:6px 0}
@@ -166,7 +166,8 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
  .classics{margin-top:28px}.classic{min-height:74px;font-size:14px;grid-template-columns:44px 1fr auto}
  .classic .surface{width:44px;height:44px}.classic time{font-size:11px}.classic>.i{display:none}
 }
-@media(max-width:395px){nav a .i{display:none}.profile{--tool-gap:1px}.layout{width:93%}.classic time{display:none}.classic{grid-template-columns:44px 1fr}.details{flex-wrap:wrap}.filters button{padding-inline:7px}.tool-download{gap:6px 12px}.tool-download a{padding-inline:14px}}
+@media(max-width:490px){nav a .i{display:none}nav a{font-size:clamp(12px,3.55vw,14px)}}
+@media(max-width:395px){.profile{--tool-gap:1px}.layout{width:93%}.classic time{display:none}.classic{grid-template-columns:44px 1fr}.details{flex-wrap:wrap}.filters button{padding-inline:7px}.tool-download{gap:6px 12px}.tool-download a{padding-inline:14px}}
 @media(max-width:350px){.brand{font-size:19px;gap:6px}.avatar img{width:64px;height:64px}.socials a,.tools button{width:34px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}}
 
@@ -299,3 +300,5 @@ img.sj-face.sj-owner-face{object-fit:cover;flex:none;background:var(--tint)}
 .comments{scroll-margin-top:20px}
 main>.comments{background:var(--card);padding:clamp(18px,3vw,32px);border:0;border-radius:16px;margin:36px 0 0;box-shadow:0 2px 6px #141c2e06,0 7px 24px #141c2e04}
 @media(max-width:395px){.comment-link{min-height:26px}.details{column-gap:4px}}
+.comments .sj-browser{display:inline-flex;align-items:center;gap:4px;vertical-align:bottom;white-space:nowrap}
+.comments .sj-browser svg{display:block;flex:none;width:1.16em;height:1.16em}
