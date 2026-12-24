@@ -201,6 +201,10 @@ a:hover,button:hover,nav a:hover{color:var(--accent)}
 .sj-result:not(:empty),.sj-notice:not(:empty){margin:14px 0}
 .thread{margin:14px 0}
 .sj-message{padding:20px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:40px minmax(0,1fr);gap:14px}
+.sj-children{margin:12px 0 0 4px;padding-left:14px;border-left:2px solid var(--line)}
+.sj-children>.sj-message{padding:12px 0 4px;border-bottom:0}
+.sj-children>.sj-message+.sj-message{border-top:1px solid var(--line)}
+.sj-children:empty{display:none}
 .sj-author{flex-wrap:wrap;gap:2px 10px}
 .sj-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
 .sj-message small{font-size:12px}
