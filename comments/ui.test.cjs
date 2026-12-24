@@ -677,6 +677,8 @@ async function checkGitHub() {
 (async () => {
   await check('notes/guestbook',false);
   await check('notes/reopening',true);
+  await check('notes/tool-quicktype',false);
+  await check('notes/tool-zhixu',true);
   await checkRoutes(false);
   await checkRoutes(true);
   await checkReplies();

@@ -192,6 +192,13 @@ def page(path, heading, body, desc=description,tab=None):
     root='../'*path.count('/') or './'
     if path=='404.html': root=prefix
     else: pages.append(path)
+    # Tool pages share the comment widget but keep one thread per download.
+    tool = re.fullmatch(r'tools/([a-z0-9-]{1,110})/',path)
+    if tool and api:
+        topic = 'notes/tool-' + tool[1]
+        if any(p['url'].rstrip('/')==topic for p in posts):
+            raise ValueError('This article slug is reserved for tool comments')
+        body=body.replace('</article>', comments(topic,root)+'</article>',1)
     page_css = critical_css
     if path=='subscribe/':
         page_css += '\n' + (src/'subscribe.css').read_text('utf-8')
@@ -251,7 +258,7 @@ def feature(p,root='./'):
     kind=esc(p['cat'])
     subtitle=esc(p['platform']) if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
     symbol=icon('download' if 'platform' in p else 'clock')
-    reply = f'<a class="comment-link" href="{root}{p["url"]}#comments">评论</a>' if api and 'content' in p else ''
+    reply = f'<a class="comment-link" href="{root}{p["url"]}#comments">评论</a>' if api and ('content' in p or p['cat']=='工具') else ''
     return f'''<article class="feature" data-kind="{kind}">
     {illustration(p)}
     <div class="copy"><span class="tag">{kind}</span>

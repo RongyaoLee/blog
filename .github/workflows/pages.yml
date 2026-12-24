@@ -43,6 +43,10 @@ jobs:
           test -s public/old/index.html
           test -s public/tools/index.html
           test -s public/tools/zhixu/index.html
+          for tool in quicktype zhixu; do
+            grep -q "data-topic=\"notes/tool-$tool\"" "public/tools/$tool/index.html"
+            grep -q "tools/$tool/#comments" public/tools/index.html
+          done
           test -s public/tools/quicktype/index.html
           test -s public/subscribe/index.html
           test -s public/updates.txt
@@ -108,7 +112,7 @@ jobs:
               finally:
                   conn.close()
 
-          topics = ["notes/reopening", "notes/guestbook", "christmas/2026"] if same_origin or host.endswith(".pages.dev") else ["notes/reopening"]
+          topics = ["notes/reopening", "notes/guestbook", "notes/tool-quicktype", "notes/tool-zhixu", "christmas/2026"] if same_origin or host.endswith(".pages.dev") else ["notes/reopening"]
           for attempt in range(3):
               try:
                   for topic in topics:
