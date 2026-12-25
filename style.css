@@ -120,7 +120,16 @@ h1{font-size:clamp(26px,3vw,35px);line-height:1.4}
 .tool-download{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:26px 0 12px}
 .tool-download a{display:inline-flex;align-items:center;gap:9px;min-height:46px;padding:0 20px;border-radius:11px;background:var(--ink);color:var(--card);font-weight:600;font-size:15px}
 .tool-download a:hover{color:var(--card);background:var(--accent)}
+.tool-download a.apk-btn{background:var(--accent);color:var(--card)}
+.tool-download a.apk-btn:hover{opacity:.9;color:var(--card)}
 .tool-download span,.tool-requires{font-size:13px;color:var(--soft)}
+.zhixu-gallery{margin:18px 0 8px;display:flex;flex-direction:column;gap:20px}
+.zhixu-gallery figure{margin:0}
+.zhixu-gallery img{display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line);box-shadow:0 6px 20px rgba(0,0,0,.06)}
+.zhixu-gallery figcaption{margin-top:9px;font-size:13.5px;line-height:1.65;color:var(--soft)}
+.zhixu-gallery figcaption strong{color:var(--ink)}
+.zhixu-shots-mobile{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media(max-width:640px){.zhixu-shots-mobile{grid-template-columns:1fr;gap:18px}.zhixu-shots-mobile img{max-width:300px;margin:0 auto}}
 .tool-detail>h2{margin:30px 0 12px;border-top:1px solid var(--line);padding-top:22px;font-size:19px}
 .tool-detail>ol{padding-left:1.65em;margin:14px 0}
 .tool-detail>ol>li+li{margin-top:8px}

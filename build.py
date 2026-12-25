@@ -58,14 +58,17 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp']:
+for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp']:
     shutil.copyfile(src/file, out/file)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 # Publish only the named releases, never the entire downloads directory.
 student_zip = Path('downloads/zhixu-student.zip')
+student_apk = Path('downloads/zhixu-student.apk')
 (out/student_zip).parent.mkdir(parents=True, exist_ok=True)
 shutil.copyfile(src/student_zip, out/student_zip)
+shutil.copyfile(src/student_apk, out/student_apk)
 student_size = f'{(out/student_zip).stat().st_size / 1024:.1f} KiB'
+student_apk_size = f'{(out/student_apk).stat().st_size / 1024:.1f} KiB'
 qt_zip,qt_rar = (Path('downloads/QuickType.'+ext) for ext in ('zip','rar'))
 for package in (qt_zip,qt_rar):
     shutil.copyfile(src/package,out/package)
@@ -85,8 +88,8 @@ for p in sorted(src.glob('????-??-??-*.md'),reverse=True):
     posts.append(dict(title=title,cat=kind,date=str(date),summary=summary,url='notes/'+slug+'/',content=md.render(prose),text=prose))
 posts.insert(0,dict(title='圣诞许愿树',cat='互动',date='2026-12-23',summary='转动圣诞树，拆一颗陌生人的彩蛋，或挂上自己的祝福。',url='christmas/',text='互动 圣诞树 圣诞节 祝福 彩蛋 3D 星空'))
 zhixu = dict(title='知序 · 人工智能概论', cat='工具', date='2026-12-23', url='tools/zhixu/',
-             summary='为期末复习做的练习工具。九章 380 道题，逐题看解析，集中重做错题。',
-             platform='Windows', text='知序 学生版 1.0 人工智能概论 AI 期末考试 复习 题库 练习 九章 380 题 342 道单选题 38 道多选题 解析 错题重做 免安装 Windows 10 11 .NET Framework 4.8 下载 申请码 激活码 私信')
+             summary='为期末复习做的练习工具。支持 Windows 电脑端与 Android 手机端，九章 380 道题，逐题看解析，集中重做错题。',
+             platform='Windows · Android', text='知序 学生版 1.0 人工智能概论 AI 期末考试 复习 题库 练习 九章 380 题 342 道单选题 38 道多选题 解析 错题重做 免安装 Windows 10 11 .NET Framework 4.8 Android 安卓 APK 手机版 下载 申请码 激活码 私信')
 posts.insert(0,zhixu)
 quicktype = dict(title='QuickType · 快速打字', cat='工具', date='2026-12-24',
                  published='2026-12-24T17:30:00+08:00', url='tools/quicktype/',
@@ -317,22 +320,45 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <h1>{esc(zhixu['title'])}</h1>
-<div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11{page_views}</div>
-<p>为了帮大家准备人工智能期末考试，我做了这套练习工具。</p>
-<p>九章共 380 题，包括 342 道单选题和 38 道多选题。每道题提交后都能看解析，错题可以集中重做，答对后自动移出错题本。</p>
+<div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11 · Android 7.0+{page_views}</div>
+<p>为了帮大家准备人工智能期末考试，我做了这套离线练习工具，现已同时提供 <strong>Windows 电脑版</strong> 与 <strong>Android 手机版（APK）</strong>。</p>
+<p>九章共 380 题，包括 342 道单选题和 38 道多选题。每道题提交后都有「判断依据」与「解题思路」双段解析，支持错题集中重做（答对自动移出错题本）、三档字号调节与离线进度保存。</p>
 <div class="tool-download">
-<a href="{prefix}{student_zip.as_posix()}" download="知序-学生版.zip">{icon('download')}下载学生版</a>
+<a href="{prefix}{student_zip.as_posix()}" download="知序-学生版.zip">{icon('download')}下载 Windows 版</a>
 <span>ZIP · {student_size}</span>
+<a class="apk-btn" href="{prefix}{student_apk.as_posix()}" download="知序-人工智能概论-学生版.apk">{icon('download')}下载安卓手机版</a>
+<span>APK · {student_apk_size}</span>
 </div>
-<p class="tool-requires">免安装，需要 .NET Framework 4.8 或更高版本。练习进度保存在本机。</p>
+<p class="tool-requires">Windows 版免安装（需 .NET Framework 4.8 及以上）；安卓版支持 Android 7.0 及以上，全离线运行，进度与授权仅保存在本机。</p>
+<h2>界面预览与功能介绍</h2>
+<div class="zhixu-gallery">
+<figure class="zhixu-shot-pc">
+<img src="{prefix}zhixu-pc.webp" alt="知序电脑端主界面：左侧章节进度与错题重做，中间题目与错选漏选提示，右侧答题卡" loading="lazy" width="1600" height="934">
+<figcaption><strong>电脑端（Windows）</strong>：三栏布局，左侧展示 9 章总进度与「重做全部错题」，中间刷题并高亮标注错选/漏选与逐题解析，右侧答题卡一键跳转，右上角支持三档字号切换与键盘快捷键（A–E 选择、回车提交、方向键切题）。</figcaption>
+</figure>
+<div class="zhixu-shots-mobile">
+<figure>
+<img src="{prefix}zhixu-mobile-quiz.webp" alt="知序手机端刷题与解析界面" loading="lazy" width="780" height="1688">
+<figcaption><strong>手机端 · 刷题与解析</strong>：竖屏大触控卡片，底部拇指操作栏，提交后即时展示判断依据与解题思路。</figcaption>
+</figure>
+<figure>
+<img src="{prefix}zhixu-mobile-sheet.webp" alt="知序手机端底部弹出答题卡" loading="lazy" width="780" height="1688">
+<figcaption><strong>手机端 · 底部答题卡</strong>：一目了然查看对/错/未答分布，支持按题号跳转、重做本章错题与重置进度。</figcaption>
+</figure>
+<figure>
+<img src="{prefix}zhixu-mobile-drawer.webp" alt="知序手机端侧滑章节目录" loading="lazy" width="780" height="1688">
+<figcaption><strong>手机端 · 章节目录</strong>：侧滑查看 380 题总进度与各章完成度，一键进入全库错题重做。</figcaption>
+</figure>
+</div>
+</div>
 <h2>首次使用</h2>
-<p><strong>激活码可以私信我获取。</strong></p>
+<p><strong>激活码可以私信我获取。</strong>电脑版与手机版使用相同的激活机制（每台设备独立激活）。</p>
 <ol>
-<li>解压下载的文件，双击「知序-人工智能概论.exe」。</li>
-<li>点「复制申请码」，把完整内容私信发给我。只发短编号无法激活。</li>
-<li>复制我回复的完整激活码，回到软件点「粘贴」，再点「激活并开始练习」。</li>
+<li><strong>Windows 电脑版</strong>：解压下载的文件，双击「知序-人工智能概论.exe」；<strong>Android 手机版</strong>：直接安装下载的 APK 文件并打开。</li>
+<li>点击「复制申请码」（手机端为「复制完整申请码」），把完整内容私信发给我。只发短编号无法激活。</li>
+<li>复制我回复的 <code>ZXA1-</code> 开头完整激活码，回到软件点「粘贴」，再点「激活并开始练习」。</li>
 </ol>
-<p class="tool-requires">换电脑或切换 Windows 账户后，需要重新申请激活码。</p>
+<p class="tool-requires">换设备、切换 Windows 账户或卸载安卓应用清除数据后，需要重新申请激活码。</p>
 </article>''', zhixu['summary'], tab='tools/')
 for p in posts:
     if 'content' not in p: continue
