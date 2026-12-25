@@ -58,7 +58,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp']:
+for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp','quicktype-ui.webp']:
     shutil.copyfile(src/file, out/file)
 if (src/'mp-media').is_dir():
     shutil.copytree(src/'mp-media', out/'mp-media', dirs_exist_ok=True)
@@ -330,25 +330,65 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <div class="qt-intro"><div>
 <h1>{esc(quicktype['title'])}</h1>
-<div class="byline">Windows <span>·</span> 本地运行 <span>·</span> 免安装{page_views}</div>
+<div class="byline">Windows 10 / 11 <span>·</span> 纯本地离线 <span>·</span> 免安装{page_views}</div>
 </div>{illustration(quicktype)}</div>
-<p>在学习通讨论区写长回复，最怕打好了草稿却没法粘贴。QuickType 可以模拟键盘，把准备好的文字一个字一个字地打到光标所在的位置。</p>
+<p>在学习通讨论区或部分限制剪贴板的网页里写长回复时，经常遇到打好草稿却无法粘贴的情况。<strong>QuickType</strong> 通过调用 Windows 原生键盘事件（<code>SendInput</code>），将准备好的文段逐字录入到当前光标所在的位置——目标网页即使禁用了 <code>Ctrl + V</code> 和右键粘贴也能正常输入。</p>
 <div class="tool-download">
 <a href="{prefix}{qt_zip.as_posix()}" download="QuickType.zip">{icon('download')}下载 QuickType</a>
 <span>ZIP · {qt_size}</span>
 <a class="qt-rar" href="{prefix}{qt_rar.as_posix()}" download="QuickType.rar">原版 RAR</a>
 <a class="qt-rar" href="{profile}/QuickType" target="_blank" rel="noopener noreferrer">{icon('github')}GitHub 源码</a>
 </div>
-<p class="tool-requires">两个压缩包内容相同，任选一个即可。需使用 Windows PowerShell。</p>
-<h2>怎么用</h2>
+<p class="tool-requires">两个压缩包内容完全一致，任选一个下载即可。仅在本地运行，不联网、不上传任何文字，无需管理员权限，依赖 Windows 自带 PowerShell。</p>
+
+<h2>界面预览</h2>
+<figure class="qt-shot">
+<img src="{prefix}quicktype-ui.webp" alt="QuickType 主界面：文段输入区、启动延迟与打字间隔参数区、状态提示栏及底部控制按钮" loading="lazy" width="1131" height="1150">
+<figcaption>主界面分为四部分：上方为草稿文本框，中间为延迟/间隔参数与选项，下方状态栏实时显示进度或热键提示，底部为载入、清空、开始与停止按钮。</figcaption>
+</figure>
+
+<h2>详细使用步骤</h2>
 <ol>
-<li>解压整个文件夹，双击 <code>QuickType.bat</code>。</li>
-<li>把选中的草稿拖入或粘贴到白色文本框，也可以点「载入文本」打开 .txt 文件。如果用 AI 辅助起草，请先核对内容，并遵守课程要求。</li>
-<li>点「开始输入」或按 <kbd>Ctrl + Alt + T</kbd>。窗口会自动最小化，默认有 <strong>3 秒</strong>时间点进讨论区的输入框。</li>
-<li>等文字输入完再切换窗口。检查一遍，确认无误后自己点发布。</li>
+<li><strong>完整解压压缩包</strong>：将下载的 <code>QuickType.zip</code>（或 <code>.rar</code>）解压到任意文件夹，确保 <code>QuickType.bat</code> 与 <code>QuickType.ps1</code> 位于同一目录。<br><small>切勿直接在压缩软件预览窗口中双击运行，否则可能找不到脚本文件。</small></li>
+<li><strong>启动程序</strong>：双击 <code>QuickType.bat</code> 即可弹出窗口。<br><small>如 Windows 弹出 SmartScreen 保护提示，点「更多信息 → 仍要运行」；也可直接右键 <code>QuickType.ps1</code> 选择「使用 PowerShell 运行」。</small></li>
+<li><strong>放入待录入文本</strong>：在白色大文本框内直接 <code>Ctrl + V</code> 粘贴、手动输入，或点击右下角「载入文本」选择本地 <code>.txt</code> 文件（建议使用 UTF-8 编码）；点「清空」可一键清屏。<br><small>如果借助 AI 辅助起草内容，录入前请先自行通读核对，并遵守课程与平台要求。</small></li>
+<li><strong>按需要调整速度参数</strong>：普通网页保持默认即可；若网页响应较慢或想模拟自然打字节奏，可参考下方参数表微调。</li>
+<li><strong>开始输入并切到目标框</strong>：点击蓝色「开始输入」按钮或按下全局快捷键 <kbd>Ctrl + Alt + T</kbd>。QuickType 窗口会自动最小化并进入倒计时（默认 <strong>3 秒</strong>），请趁倒计时立刻点进目标网页的输入框，确认光标在闪烁。</li>
+<li><strong>等待录入完成</strong>：倒计时结束后程序开始逐字输入，期间请勿移动光标、敲击键盘或切换窗口。全部输入完毕后会播放系统提示音（若已勾选），检查排版无误后再手动点发送/提交。</li>
 </ol>
-<aside class="qt-stop"><strong>光标点错了？</strong> 按 <kbd>Ctrl + Alt + X</kbd> 立即停止。也可以从任务栏打开 QuickType，点「停止」。</aside>
-<p class="tool-requires">如果来不及切换窗口，可以调长启动延迟。遇到漏字，把打字间隔调到 50～100 毫秒再试。换行会模拟按下回车，使用前请确认目标输入框的回车行为。</p>
+<aside class="qt-stop"><strong>光标点错地方了，或者中途想停？</strong> 随时按全局急停快捷键 <kbd>Ctrl + Alt + X</kbd> 即可立即中止（状态栏会记录已输入字数），也可以点击任务栏恢复 QuickType 窗口后点红色「停止」。</aside>
+
+<h2>参数说明与推荐配置</h2>
+<div class="qt-table-wrap">
+<table class="qt-table">
+<thead><tr><th>选项</th><th>默认值</th><th>说明与建议</th></tr></thead>
+<tbody>
+<tr><td><strong>启动延迟（秒）</strong></td><td><code>3</code></td><td>点击开始后留给你切换窗口并把光标点进输入框的缓冲时间（可填 <code>0</code> 及以上整数）。如果窗口较多来不及切过去，建议改为 <code>5</code>。</td></tr>
+<tr><td><strong>打字间隔（毫秒）</strong></td><td><code>10</code></td><td>每两个字符之间的停顿时长（最小 <code>1</code>）。普通输入框 <code>10～30</code> 毫秒很流畅；若目标页面卡顿、吞字或漏字，建议调高至 <code>50～100</code> 毫秒。</td></tr>
+<tr><td><strong>随机间隔（更像手打）</strong></td><td>关闭</td><td>勾选后，每次击键间隔会在设定值的 <code>0.5× ～ 1.5×</code> 之间随机波动（例如设为 <code>60</code> 时实际在 <code>30～90</code> 毫秒浮动），节奏更贴近真人手打。</td></tr>
+<tr><td><strong>完成/停止时提示音</strong></td><td>开启</td><td>输入全部完成或中途手动停止时播放一声 Windows 系统提示音，方便长文录入时听声确认。</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>支持范围与快捷键</h2>
+<ul class="qt-list">
+<li><strong>支持字符</strong>：中文、英文、数字、全角/半角标点、换行（自动转为 <code>Enter</code>）与制表符（<code>Tab</code>）。底层直接发送 Unicode 字符码，<strong>不依赖输入法中英文状态</strong>，英文输入法下也能准确打出中文。</li>
+<li><strong>全局快捷键</strong>：<kbd>Ctrl + Alt + T</kbd> 开始输入；<kbd>Ctrl + Alt + X</kbd> 立即停止。若与其他软件冲突，状态栏会提示占用，直接用界面按钮操作完全等效。</li>
+<li><strong>回车行为提醒</strong>：文段中的换行会模拟按下 <kbd>Enter</kbd>。如果目标对话框是「按回车直接发送」，请先删除文段中的换行，或在目标软件设置中改为 <code>Ctrl + Enter</code> 发送后再使用。</li>
+</ul>
+
+<h2>常见问题排查</h2>
+<dl class="qt-faq">
+<dt>Q：输入太快导致网页漏字、吞字或顺序错乱？</dt>
+<dd>把「打字间隔（毫秒）」调大到 <code>50～100</code>，并勾选「随机间隔」。同时确保录入期间不要触碰鼠标和键盘。</dd>
+<dt>Q：双击 <code>QuickType.bat</code> 闪一下就没了，没有弹出界面？</dt>
+<dd>先确认已完整解压压缩包且 <code>QuickType.bat</code> 与 <code>QuickType.ps1</code> 在同一目录；若仍打不开，可在文件夹空白处按住 <code>Shift</code> 右键打开终端，执行 <code>powershell -ExecutionPolicy Bypass -File .\\QuickType.ps1</code> 查看具体提示。</dd>
+<dt>Q：载入 <code>.txt</code> 文件后中文显示乱码？</dt>
+<dd>请用记事本打开该 <code>.txt</code> 文件，选择「文件 → 另存为」，将底部编码改为 <strong>UTF-8</strong> 保存后再重新载入。</dd>
+<dt>Q：为什么在某些软件或特定窗口里没有任何输入？</dt>
+<dd>如果目标程序是以「管理员身份」运行的，Windows 安全机制（UIPI）会阻止普通权限程序向其发送按键；此外，部分严格监考或防作弊客户端会主动屏蔽模拟键盘输入，请遵守对应平台与课程规则。</dd>
+</dl>
 </article>''',quicktype['summary'],tab='tools/')
 page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
 <a class="return" href="../">{icon('back')} 全部工具</a>
