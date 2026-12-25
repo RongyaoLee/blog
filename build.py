@@ -98,7 +98,7 @@ quicktype = dict(title='QuickType · 快速打字', cat='工具', date='2026-12-
 posts.insert(0,quicktype)
 posts.insert(0,dict(title='共享像素画板',cat='互动',date='2026-12-24',published='2026-12-24T17:40:00+08:00',
                     url='pixel/',summary='挑一种颜色，在大家的画布上添几笔。下次回来，看看谁接着你画了下去。',
-                    text='共享像素画板 在线画画 共同创作 像素画 调色板 放大 缩小 自动保存 四宫辉夜 藤原千花'))
+                    text='共享像素画板 在线画画 共同创作 像素画 调色板 放大 缩小 自动保存 皮卡丘 Pikachu'))
 posts.append(dict(title='再放一场烟花',cat='互动',date='2026-12-23',summary='把潍坊一中 2024 年跨年夜的祝福，重新放回夜空。',url='fireworks.html',text='潍坊一中 跨年 烟花 祝福'))
 posts.sort(key=lambda p:p['date'],reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
