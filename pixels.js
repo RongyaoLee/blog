@@ -1979,7 +1979,241 @@ function wechat_mp_qa(g,t){
   for(const [sx,sy] of [[16,24],[112,26],[14,68],[114,64]])starGlint(box,dot,sx,sy,2+round(sin(t*3.5+sx)));
 }
 
-const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype,pixel,shandong_jiafen,daily_physics_2,daily_math_chem,sine_diff_squares,solar_terms_poems,zhongkao_jiayou,reader_group,newyear_blessing_2023,ningbo_math_2023,newyear_art_1,reader_surveys,call_for_submissions,history_collection,geography_notes,crystal_problem_tips,hybridization_tips_1,addition_multiplication_principle,planetary_to_schrodinger_1,physics_olympiad_optics,high_school_confusion,about_semifinals,physics_olympiad_39_prelim,physics_olympiad_intro_1,about_handwriting,double_reduction_thoughts,classical_chinese_essay,wechat_mp_qa};
+// 28. /now/ — Cozy sunlit retro mechanical flip-clock ("12:25" live leaf flip) & spinning miniature vinyl turntable with drifting musical notes, wall shelf, and steaming celadon mug
+function now_scene(g,t){
+  const {box,dot,line,oval,tile}=pen(g),ink='#231c36',gold='#ffcb52',coral='#ef5b6c',cream='#fff8e8',mint='#4cd99c';
+  // Warm sunlit apricot-to-cream studio wall with subtle diagonal window light rays
+  ['#f5cfb2','#f8dbc0','#fce7d0','#fff1dc','#fff7e8'].forEach((c,i)=>box(0,i*14,128,14,c));
+  for(let y=0;y<70;y++){
+    box(92-round(y*.65),y,18,1,'#ffffff46');
+    box(116-round(y*.65),y,6,1,'#ffffff34');
+  }
+  // Cute framed mini pixel calendar pinned on upper-left wall
+  tile(5,5,19,20,ink);box(6,6,17,18,'#fffdf7');box(6,6,17,5,coral);
+  dot(10,8,cream);dot(18,8,cream);
+  for(let r=0;r<3;r++)for(let c=0;c<4;c++)box(8+c*3.5,13+r*3.5,2,2,(r===1&&c===2)?coral:'#c7b8a8');
+  // Floating honey-oak wall shelf above flip-clock with tiny leaning books & trailing pothos plant!
+  tile(34,20,42,4,ink);box(35,21,40,2,'#d98d5c');box(35,21,40,1,'#ffd29d');
+  // Mini colorful books on left side of shelf
+  tile(37,10,5,11,ink);box(38,11,3,9,'#4e74e6');box(38,13,3,1,gold);
+  tile(42,12,5,9,ink);box(43,13,3,7,'#ef5b6c');box(43,15,3,1,cream);
+  tile(47,11,5,10,ink);box(48,12,3,8,'#4cd99c');box(48,14,3,1,cream);
+  // Tiny terracotta pot & swaying leafy vine on right side of shelf
+  tile(61,13,9,8,ink);box(62,14,7,6,'#cc6647');box(65,14,4,6,'#f08e60');
+  oval(65,12,5,3,'#2f7d57');oval(66,10,4,2,'#58b874');dot(64,10,'#9be897');
+  const sw=round(sin(t*1.6));
+  box(70,15,2,4,'#3c9466');box(71+sw,19,2,5,'#58b874');box(72+sw,24,2,3,'#9be897');
+  // Floating golden dust motes dancing gently in the sunbeam
+  for(let i=0;i<10;i++){
+    const mx=16+round(noise(i*7)*98+sin(t*1.1+i)*3),my=8+round(noise(i*13+5)*54+cos(t*.9+i)*2);
+    dot(mx,my,sin(t*2.5+i)>0?'#ffffff':'#ffe299aa');
+  }
+  // Varnished honey-oak tabletop in foreground
+  box(0,68,128,3,ink);box(0,71,128,25,'#c97b53');box(0,71,128,3,'#f4b078');
+  for(let y=76;y<96;y+=5)box(0,y,128,1,'#a85d40');
+  for(let i=0;i<28;i++)box(noise(i)*128,74+noise(i+31)*20,10+noise(i+60)*14,1,'#e6986644');
+  // Contact shadows under objects
+  oval(52,82,31,5,'#7d3c2e77');
+  oval(105,80,20,4,'#7d3c2e77');
+  oval(12,84,9,3,'#7d3c2e77');
+  // === HERO CENTER-LEFT: Chunky retro cream-and-coral mechanical split-flap Flip-Clock ===
+  tile(26,76,8,6,ink);box(27,77,6,4,'#d99b38');
+  tile(68,76,8,6,ink);box(69,77,6,4,'#d99b38');
+  tile(79,54,5,12,ink);box(80,55,3,10,'#e8ae4a');box(80,56,2,8,'#fff0a8');
+  // Rounded cream casing with coral top cap & soft bevel
+  tile(21,31,60,47,ink);tile(23,33,56,43,'#d6bfa8');tile(23,32,56,40,cream);
+  box(25,33,52,2,'#ffffff');
+  tile(23,32,56,8,coral);box(25,33,52,2,'#ff94a1');box(23,40,56,2,ink);
+  // Tiny pulsing emerald "LIVE / NOW" indicator LED on top-right of bezel
+  const pulse=sin(t*3.2)>-.1;
+  tile(68,34,7,4,ink);box(69,35,5,2,pulse?mint:'#276e54');if(pulse)dot(70,35,'#c9ffe8');
+  for(let i=0;i<3;i++)box(28+i*4,35,2,2,'#fff0d9');
+  // Recessed dark split-flap housing
+  tile(26,44,50,28,ink);box(27,45,48,26,'#1a1b2b');
+  // Two dark charcoal flip tiles (Left: "12", Right: "25" with crisp split-flap hinge)
+  tile(29,47,21,22,'#2c2e45');box(30,48,19,20,'#353854');box(30,48,19,1,'#5c6087');
+  tile(52,47,21,22,'#2c2e45');box(53,48,19,20,'#353854');box(53,48,19,1,'#5c6087');
+  // Crisp pixel digits "12" on left tile (middle bar at y=56 & y=58 straddling 1px hinge at y=57!)
+  box(34,51,2,14,cream);box(33,52,1,2,cream);box(33,63,4,2,cream);
+  box(40,51,6,2,cream);box(44,53,2,4,cream);box(40,56,6,3,cream);box(40,59,2,4,cream);box(40,63,6,2,cream);
+  // Crisp pixel digits "25" on right tile
+  box(55,51,6,2,cream);box(59,53,2,4,cream);box(55,56,6,3,cream);box(55,59,2,4,cream);box(55,63,6,2,cream);
+  box(63,51,6,2,cream);box(63,53,2,4,cream);box(63,56,6,3,cream);box(67,59,2,4,cream);box(63,63,6,2,cream);
+  // Animated mechanical split-flap sweep every 3s
+  const cyc=t%3,flipping=cyc>2.55,flipPhase=flipping?(cyc-2.55)/.45:0;
+  if(flipping){
+    const fy=round(48+flipPhase*18);
+    box(53,fy,19,4,ink);box(54,fy+1,17,2,'#6d73a3');
+  }
+  // Thin 1px horizontal mechanical hinge seam + silver end pins
+  box(29,57,44,1,ink);
+  box(28,57,2,2,'#9aa5c7');box(49,57,2,2,'#9aa5c7');box(51,57,2,2,'#9aa5c7');box(72,57,2,2,'#9aa5c7');
+  // Blinking golden colon dot between tiles
+  if(sin(t*4)>0){dot(51,53,gold);dot(51,62,gold);}
+
+  // === RIGHT COMPANION: Miniature walnut-and-mint Vinyl Turntable ===
+  tile(87,52,37,29,ink);tile(89,54,33,25,'#6b3b36');tile(89,53,33,22,'#9e5a49');
+  box(90,54,31,2,'#d98d6c');
+  oval(102,64,12,9,ink);oval(102,64,11,8,'#242842');
+  const ang=t*3.2,gx=102+round(cos(ang)*7),gy=64+round(sin(ang)*5);
+  const gx2=102-round(cos(ang)*7),gy2=64-round(sin(ang)*5);
+  box(gx-1,gy,3,1,'#7d8cc4');box(gx2-1,gy2,3,1,'#536094');
+  oval(102,64,4,3,coral);dot(102,64,cream);
+  oval(118,57,3,3,ink);oval(118,57,2,2,gold);
+  line(118,57,111,65,ink);line(118,57,111,65,'#e2e8f0');
+  box(109,64,3,3,coral);
+  oval(93,76,2,2,ink);dot(93,76,mint);
+  box(114,75,6,2,'#3c2124');box(115,75,2,2,gold);
+  // Floating pastel pixel musical notes drifting up from the turntable!
+  for(let i=0;i<3;i++){
+    const phase=(t*.55+i*.33)%1;
+    const nx=95+i*9+round(sin(t*2.4+i*2)*3),ny=46-round(phase*34);
+    const nc=[coral,'#4e74e6',mint][i];
+    if(ny>6){
+      box(nx,ny,3,2,nc);box(nx+2,ny-5,1,6,nc);box(nx+2,ny-5,4,2,nc);
+      if(i===1){box(nx+5,ny-4,1,5,nc);box(nx+4,ny+1,3,2,nc);}
+    }
+  }
+
+  // === FOREGROUND LEFT ACCENT: Steaming celadon ceramic tea cup (with clear gap from clock!) ===
+  tile(5,66,13,17,ink);box(6,67,11,15,'#5fb89c');box(11,67,6,15,'#8ce0c2');
+  box(14,69,2,10,'#d4fff0');box(6,67,11,2,'#b8f5de');
+  box(2,70,4,2,ink);box(2,76,4,2,ink);box(2,70,2,8,ink);box(3,71,2,6,'#5fb89c');
+  for(let i=0;i<2;i++){
+    for(let k=0;k<7;k++){
+      const sy=63-k*3-((round(t*6)+i*5)%6),sx=9+i*4+round(sin(t*2+k*.9+i)*2);
+      if(sy>38&&sy<64)box(sx,sy,2,1,'#ffffffaa');
+    }
+  }
+  starGlint(box,dot,85,22,2+round(sin(t*3.6)),'#ffffff');
+}
+
+// 29. /friends/ — Magical constellation of 3 cozy floating pixel islands connected by swaying glowing lantern bridges & flying paper-airplane letters across a twilight sky!
+function friends_scene(g,t){
+  const {box,dot,line,oval,tile}=pen(g),ink='#1e1938',gold='#ffd166',coral='#ff6b81',mint='#5ce1b8',cream='#fff8e8';
+  // Storybook twilight indigo-to-peach sky gradient
+  ['#1d2454','#29346e','#3b4a8c','#5764a6','#857db8','#be99bf','#ebbfa9','#ffd9b3'].forEach((c,i)=>box(0,i*12,128,12,c));
+  for(let i=0;i<26;i++){
+    const sx=round(noise(i*11)*126)+1,sy=round(noise(i*17+3)*48)+2;
+    const tw=sin(t*2.8+i*1.7);
+    dot(sx,sy,tw>.45?'#fffbe0':tw>-.1?'#cbd8ffaa':'#8e9ed455');
+  }
+  // Luminous crescent moon on upper-left sky (band-matched sky cutout!)
+  oval(16,16,9,9,'#fff2b82a');oval(16,16,6,6,'#fff5c0');
+  for(let dy=-5;dy<=5;dy++){
+    const hw=round(5*Math.sqrt(1-dy*dy/(5.38*5.38)));
+    const py=14+dy;
+    box(19-hw,py,hw*2+1,1,py<12?'#1d2454':'#29346e');
+  }
+  // Fluffy drifting lavender-peach clouds in lower distance
+  for(let i=0;i<4;i++){
+    const cx=((i*40+round(t*4.2))%166)-20,cy=78+(i%2)*8;
+    oval(cx,cy,18,6,'#ffe8d6cc');oval(cx+11,cy-2,13,5,'#fff4eb');
+    oval(cx-10,cy+1,11,4,'#f0c4c8aa');
+  }
+
+  function island(cx,cy,rx,depth){
+    for(let dy=0;dy<depth;dy++){
+      const w=Math.max(2,round(rx*(1-dy/depth*.88)+sin(dy*1.3+cx)*1.5));
+      box(cx-w-1,cy+dy,w*2+2,1,ink);
+      box(cx-w,cy+dy,w*2,1,dy%3===0?'#594f75':'#746794');
+      box(cx-w,cy+dy,Math.max(1,round(w*.7)),1,'#463d61');
+    }
+    oval(cx,cy,rx+1,5,ink);oval(cx,cy,rx,4,'#388e6c');oval(cx,cy-1,rx-1,3,'#63c782');
+    box(cx-rx+4,cy-3,rx*2-8,2,'#a4eb96');
+    for(let vx=-rx+5;vx<=rx-5;vx+=6){
+      const vl=3+round(noise(cx+vx)*5);
+      box(cx+vx,cy+2,2,vl,'#2c6e58');dot(cx+vx,cy+2+vl,'#63c782');
+    }
+  }
+
+  // Two-pass crisp pitched roof helper (dark outline pass first, vibrant shaded shingles pass second!)
+  function roof(cx,baseY,halfW,h,cDark,cLight,cHi){
+    for(let r=0;r<h;r++)box(cx-halfW+r-1,baseY-r-1,(halfW-r)*2+2,2,ink);
+    box(cx-halfW-1,baseY,halfW*2+2,2,ink);
+    for(let r=0;r<h;r++){
+      const rw=(halfW-r)*2;
+      box(cx-halfW+r,baseY-r,rw,1,r%2?cDark:cLight);
+      if(rw>4)box(cx+1,baseY-r,Math.max(1,halfW-r-1),1,r%2?cLight:cHi);
+    }
+  }
+
+  const bL=round(sin(t*1.6)*1.8),bC=round(sin(t*1.6+2.1)*1.8),bR=round(sin(t*1.6+4.2)*1.8);
+  const lx=24,ly=62+bL, cx=64,cy=46+bC, rx=104,ry=60+bR;
+
+  function lanternBridge(x1,y1,x2,y2,n,seed){
+    for(let k=0;k<=26;k++){
+      const u=k/26,px=x1+(x2-x1)*u,py=y1+(y2-y1)*u+sin(u*PI)*8;
+      dot(px,py,'#2a2042');
+    }
+    for(let i=1;i<=n;i++){
+      const u=i/(n+1),px=round(x1+(x2-x1)*u),py=round(y1+(y2-y1)*u+sin(u*PI)*8);
+      const sw=round(sin(t*2.6+i+seed));
+      const lc=[gold,coral,mint][(i+seed)%3];
+      dot(px,py+1,'#544170');
+      oval(px+sw,py+4,5,5,lc+'48');
+      box(px+sw-1,py+2,3,4,ink);box(px+sw,py+3,1,2,lc);dot(px+sw,py+2,'#ffffff');
+    }
+  }
+  lanternBridge(lx+10,ly-10,cx-14,cy-8,3,0);
+  lanternBridge(cx+14,cy-8,rx-10,ry-10,3,2);
+
+  // LEFT ISLAND: Cozy terracotta-roof cottage + smoking chimney + pine tree
+  island(lx,ly,18,16);
+  box(lx+6,ly-23,4,9,ink);box(lx+7,ly-22,2,7,'#b35449');
+  for(let i=0;i<3;i++){
+    const sp=(t*.7+i*.33)%1;
+    oval(lx+8+round(sin(t*2+i)*2)+round(sp*4),ly-25-round(sp*12),2,2,'#ffffffaa');
+  }
+  tile(lx-9,ly-15,19,14,ink);box(lx-8,ly-14,17,12,cream);box(lx-8,ly-14,5,12,'#dfd0bd');
+  roof(lx,ly-15,12,7,'#c43b48','#e85a64','#ff858d');
+  tile(lx-5,ly-11,6,6,ink);box(lx-4,ly-10,4,4,gold);dot(lx-4,ly-10,'#fff');
+  tile(lx+3,ly-9,5,8,ink);box(lx+4,ly-8,3,6,'#8c4f3e');
+  box(lx-14,ly-9,2,7,'#5c3324');
+  for(let r=0;r<4;r++)box(lx-17+r,ly-9-r*2,8-r*2,2,r%2?'#2c7a5b':'#45ad77');
+
+  // CENTER HERO ISLAND: Shuijing's cobalt-roofed studio lighthouse & revolving light beam!
+  island(cx,cy,21,18);
+  const beamDir=sin(t*1.2);
+  for(let k=1;k<24;k++){
+    const bx=cx+round(beamDir*k*1.6),by=cy-25-round(k*.18);
+    box(bx,by-round(k*.16),2,1+round(k*.32),'#fff7b82e');
+  }
+  tile(cx-12,cy-17,24,16,ink);box(cx-11,cy-16,22,14,cream);box(cx-11,cy-16,6,14,'#d9dbe8');
+  roof(cx,cy-17,14,8,'#2c48b8','#486ce8','#7fa0ff');
+  tile(cx-4,cy-29,8,6,ink);box(cx-3,cy-28,6,4,gold);box(cx-2,cy-27,4,2,'#ffffff');
+  tile(cx-5,cy-32,10,4,ink);box(cx-4,cy-31,8,2,'#486ce8');dot(cx,cy-33,gold);
+  tile(cx-8,cy-12,6,6,ink);box(cx-7,cy-11,4,4,gold);dot(cx-7,cy-11,'#fff');
+  tile(cx+3,cy-12,6,6,ink);box(cx+4,cy-11,4,4,gold);dot(cx+4,cy-11,'#fff');
+  tile(cx-2,cy-10,5,9,ink);box(cx-1,cy-9,3,7,'#3452ce');
+  box(cx+15,cy-7,1,6,ink);tile(cx+13,cy-10,5,4,ink);box(cx+14,cy-9,3,2,coral);
+
+  // RIGHT ISLAND: Sage-green greenhouse library cottage
+  island(rx,ry,18,16);
+  tile(rx-9,ry-15,19,14,ink);box(rx-8,ry-14,17,12,'#e3f6ec');box(rx-8,ry-14,5,12,'#b8decb');
+  roof(rx,ry-15,12,7,'#1d7d5e','#36b888','#72e3b6');
+  tile(rx-6,ry-12,12,8,ink);box(rx-5,ry-11,10,6,'#9bf6ff');box(rx-3,ry-11,6,5,gold);
+  box(rx,ry-11,1,6,ink);box(rx-5,ry-8,10,1,ink);
+  box(rx-7,ry-4,14,3,'#8c4f3e');
+  dot(rx-5,ry-5,coral);dot(rx-1,ry-5,gold);dot(rx+3,ry-5,'#ff8fab');dot(rx+5,ry-5,coral);
+  box(rx+12,ry-9,2,7,'#5c3324');
+  oval(rx+13,ry-12,5,4,ink);oval(rx+13,ry-12,4,3,'#ff8fab');dot(rx+12,ry-13,'#ffd6e0');
+
+  // ANIMATED PAPER AIRPLANE LETTER flying gracefully between neighbor islands!
+  const trip=(t*.28)%1;
+  const px=round(26+trip*76),py=round(22-sin(trip*PI)*12+sin(t*4)*2);
+  for(let i=1;i<=4;i++){
+    const tx=px-i*5,ty=py+round(sin((trip-i*.05)*PI)*4);
+    if(tx>20&&tx<108)dot(tx,ty,i%2?'#fff6cc':'#9bf6ffaa');
+  }
+  line(px-5,py+2,px+5,py-1,ink);line(px+5,py-1,px-2,py+4,ink);
+  line(px-4,py+1,px+4,py-1,'#ffffff');box(px-2,py+1,4,2,'#d9eeff');
+
+  starGlint(box,dot,64,9,2+round(sin(t*3.8)),'#fff9d6');
+  starGlint(box,dot,108,22,2+round(cos(t*3.2)),'#9bf6ff');
+}
+
+const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype,pixel,shandong_jiafen,daily_physics_2,daily_math_chem,sine_diff_squares,solar_terms_poems,zhongkao_jiayou,reader_group,newyear_blessing_2023,ningbo_math_2023,newyear_art_1,reader_surveys,call_for_submissions,history_collection,geography_notes,crystal_problem_tips,hybridization_tips_1,addition_multiplication_principle,planetary_to_schrodinger_1,physics_olympiad_optics,high_school_confusion,about_semifinals,physics_olympiad_39_prelim,physics_olympiad_intro_1,about_handwriting,double_reduction_thoughts,classical_chinese_essay,wechat_mp_qa,now_scene,friends_scene};
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const cards=new Map();
 for(const canvas of document.querySelectorAll('[data-scene]')){

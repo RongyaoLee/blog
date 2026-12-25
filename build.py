@@ -49,6 +49,9 @@ icons = {
     'close':'<path d="M5 5l14 14M5 19 19 5"/>',
     'rss':'<path d="M4 4a16 16 0 0 1 16 16M4 10a10 10 0 0 1 10 10"/><circle cx="5.2" cy="18.8" r="1.3" fill="currentColor"/>',
     'back':'<path d="M21 12H4m6-6-6 6 6 6"/>',
+    'now':'<circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/>',
+    'friends':'<path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.8 5.1"/><path d="M14 11a5 5 0 0 0-7.07 0L4.8 13.12a5 5 0 0 0 7.07 7.07l1.32-1.32"/>',
+    'heart':'<path d="M12 20.5s-7.5-4.8-9.3-9.3C1.4 7.8 3.7 4.5 7 4.5c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.3 0 5.6 3.3 4.3 6.7-1.8 4.5-9.3 9.3-9.3 9.3Z"/>',
 }
 def icon(key):
     return f'<svg aria-hidden="true" class="i i-{key}" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">{icons[key]}</svg>'
@@ -119,6 +122,8 @@ for title, path, date in oldposts:
     search.append(dict(title=title,url='old/'+path,cat='旧博客',date=date,text=text))
 search.append(dict(title='订阅更新',url='subscribe/',cat='订阅',date='',text='提醒 订阅 AI 智能体 提示词 DeepSeek ChatGPT Claude RSS'))
 search.append(dict(title='访问足迹',url='visits/',cat='统计',date='',text='访问量 地图 统计 城市 地区 省份 浏览量 世界 中国'))
+search.append(dict(title='近况 · Now',url='now/',cat='页面',date='2026-12-25',text='近况 now 此刻 最近在做什么 在学 在看 计划 日常 状态'))
+search.append(dict(title='友链 · 邻居',url='friends/',cat='页面',date='',text='友链 友情链接 邻居 独立博客 交换友链 博友圈 开往 十年之约'))
 put('search.js','window.journalData='+json.dumps(search,ensure_ascii=False).replace('<','\\u003c')+';')
 # Each revision has its own public filename, so an old cached sheet cannot
 # style a newly deployed layout. Keep the originals for older bookmarks.
@@ -148,7 +153,16 @@ owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
 ).group(1)
 profile = 'https://github.com/' + quote(owner, safe='')
 pages = []
-nav_links=[('首页','','home'),('文章归档','archive/','archive'),('唯我学社','weiwo/','book'),('工具','tools/','tools'),('关于我','about/','person'),('旧博客','old/','book')]
+nav_links=[
+    ('首页','','home'),
+    ('<span><span class="nav-long">文章</span>归档</span>','archive/','archive'),
+    ('唯我学社','weiwo/','book'),
+    ('工具','tools/','tools'),
+    ('近况','now/','now'),
+    ('友链','friends/','friends'),
+    ('<span>关于<span class="nav-long">我</span></span>','about/','person'),
+    ('旧博客','old/','book'),
+]
 by_year={}
 for p in posts:
     by_year.setdefault(p['date'][:4],[]).append(p)
@@ -255,7 +269,7 @@ def page(path, heading, body, desc=description,tab=None):
 <button type="button" id="mode" aria-label="切换明暗主题">{icon('moon')}{icon('sun')}<span>切换主题</span></button></div>
 </header>
 <div class="center"><main id="main">{body}</main>
-<footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <span><a href="{root}subscribe/">订阅更新</a>　<a href="{root}index.xml">RSS</a></span></footer></div>
+<footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <span><a href="{root}now/">近况</a>　<a href="{root}friends/">友链</a>　<a href="{root}subscribe/">订阅更新</a>　<a href="{root}index.xml">RSS</a></span></footer></div>
 </div>
 {animations}
 <dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章和旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">{icon('close')}</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
@@ -301,6 +315,15 @@ def illustration(p):
     w,h = (48,48) if p['url'].startswith('old/') else (128,96)
     return f'<span class="surface" aria-hidden="true">{icon("book")}<canvas width="{w}" height="{h}" data-scene="{scene}"></canvas></span>'
 
+def clap_widget(key):
+    return f'''<div class="sj-clap-wrap">
+<button type="button" class="sj-clap" data-clap="{esc(key)}" aria-pressed="false"><span class="sj-clap-icon" aria-hidden="true">{icon('heart')}</span><span class="sj-clap-label">喜欢这篇</span><span class="sj-clap-num" hidden>+0</span></button>
+<p class="sj-clap-note" role="status"></p>
+</div>'''
+
+def scene_canvas(scene, w=128, h=96):
+    return f'<span class="surface" aria-hidden="true">{icon("book")}<canvas width="{w}" height="{h}" data-scene="{esc(scene)}"></canvas></span>'
+
 def feature(p,root='./'):
     kind=esc(p['cat'])
     subtitle=esc(p['platform']) if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
@@ -326,7 +349,7 @@ page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div
 weiwo_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='唯我学社')
 page('weiwo/', '唯我学社', f'''<section><div class="headline"><h1>唯我学社</h1><span>共 {sum(1 for p in posts if p["cat"]=="唯我学社")} 篇</span></div>
 <div class="pieces">{weiwo_cards}</div></section>''', '原微信公众号「唯我学社」发表的文章与贴图归档，保留全部原文配图。')
-page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool">
+page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <div class="qt-intro"><div>
 <h1>{esc(quicktype['title'])}</h1>
@@ -389,8 +412,9 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 <dt>Q：为什么在某些软件或特定窗口里没有任何输入？</dt>
 <dd>如果目标程序是以「管理员身份」运行的，Windows 安全机制（UIPI）会阻止普通权限程序向其发送按键；此外，部分严格监考或防作弊客户端会主动屏蔽模拟键盘输入，请遵守对应平台与课程规则。</dd>
 </dl>
+{clap_widget('tools/quicktype')}
 </article>''',quicktype['summary'],tab='tools/')
-page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
+page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail" data-progress>
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <h1>{esc(zhixu['title'])}</h1>
 <div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11 · Android 7.0+{page_views}</div>
@@ -432,12 +456,25 @@ page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail">
 <li>复制我回复的 <code>ZXA1-</code> 开头完整激活码，回到软件点「粘贴」，再点「激活并开始练习」。</li>
 </ol>
 <p class="tool-requires">换设备、切换 Windows 账户或卸载安卓应用清除数据后，需要重新申请激活码。</p>
+{clap_widget('tools/zhixu')}
 </article>''', zhixu['summary'], tab='tools/')
-for p in posts:
-    if 'content' not in p: continue
-    page(p['url'], p['title'], f'''<article class="reading"><a class="return" href="../../archive/">{icon('back')} 文章归档</a>
+article_posts = [p for p in posts if 'content' in p]
+for idx, p in enumerate(article_posts):
+    newer = article_posts[idx - 1] if idx > 0 else None
+    older = article_posts[idx + 1] if idx + 1 < len(article_posts) else None
+    prev_card = (
+        f'<a class="nav-prev" href="../../{newer["url"]}"><small>{icon("back")} 较新一篇</small><strong>{esc(newer["title"])}</strong><span>{newer["date"].replace("-", ".")} · {esc(newer["cat"])}</span></a>'
+        if newer else '<span class="nav-empty" aria-hidden="true"></span>'
+    )
+    next_card = (
+        f'<a class="nav-next" href="../../{older["url"]}"><small>较早一篇 {icon("right")}</small><strong>{esc(older["title"])}</strong><span>{older["date"].replace("-", ".")} · {esc(older["cat"])}</span></a>'
+        if older else '<span class="nav-empty" aria-hidden="true"></span>'
+    )
+    post_nav = f'<nav class="post-nav" aria-label="相邻文章">{prev_card}{next_card}</nav>' if (newer or older) else ''
+    back_href, back_label = ('../../weiwo/', '唯我学社') if p['cat'] == '唯我学社' else ('../../archive/', '文章归档')
+    page(p['url'], p['title'], f'''<article class="reading" data-progress><a class="return" href="{back_href}">{icon('back')} {back_label}</a>
 <h1>{esc(p['title'])}</h1><div class="byline"><time datetime="{p['date']}">{p['date'].replace('-','.')}</time><span>{esc(p['cat'])}</span>{page_views}</div>
-<div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'])
+<div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{clap_widget(p['url'].strip('/'))}{post_nav}{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'])
 archive='<section class="inside sub"><h1>归档</h1>'
 for year,items in sorted(by_year.items(),reverse=True):
     archive+=f'<h2 id="y{year}">{year}</h2>'+''.join(row(p,'../') for p in items)
@@ -453,12 +490,90 @@ for key,filename in [('LOGIC','visits.js'),('CITIES','visit-cities.js'),('WORLD'
     atlas=atlas.replace('__'+key+'__',asset)
 atlas=atlas.replace('__CREDITS__',profile+'/blog/blob/main/map-credits.md')
 page('visits/','访问足迹',atlas,'在世界和中国地图上查看水镜手记的访问地区和城市。')
+page('now/','近况',f'''<article class="reading now-page">
+<div class="page-hero"><div>
+<h1>近况 · Now</h1>
+<div class="byline"><span class="now-status"><span class="now-dot" aria-hidden="true"></span>更新于 2026.12.25</span><span>中国</span></div>
+</div>{scene_canvas('now_scene')}</div>
+<p class="now-lead">这是一页受 <a href="https://nownownow.com/" target="_blank" rel="noopener noreferrer">nownownow</a> 启发而写的近况记录——比起介绍「我是谁」，这里更想记下「这段时间我在忙些什么、在意些什么」。</p>
+<div class="now-grid">
+<section class="now-card">
+<h2>正在折腾的小站</h2>
+<ul>
+<li>把早年公众号「<a href="../weiwo/">唯我学社</a>」的 27 篇文章和全部配图搬进了新博客，并给每篇配上了独一无二的动态像素画。</li>
+<li>给文章和工具页加上了阅读进度条、图片点击灯箱放大、连点拍手小互动和相邻文章导航。</li>
+<li>清扫并重绘了<a href="../pixel/">共享像素画板</a>，欢迎来添几笔。</li>
+</ul>
+</section>
+<section class="now-card">
+<h2>工具与小软件</h2>
+<ul>
+<li>发布了<a href="../tools/zhixu/">知序 · 人工智能概论</a>的 Windows 电脑版与 Android 手机版（APK），方便随时刷题看解析。</li>
+<li>给 <a href="../tools/quicktype/">QuickType</a> 补全了界面预览与详细使用指南，方便解决无法粘贴草稿的小烦恼。</li>
+</ul>
+</section>
+<section class="now-card">
+<h2>日常与学习</h2>
+<p>主线还是踏实应付课业与复习，把学到的东西尽量做成能帮到自己和同学的小工具；偶尔回翻从前写过的物理、化学和杂谈笔记，觉得把思考留下来真是件很划算的事。</p>
+</section>
+<section class="now-card">
+<h2>此刻的小愿望</h2>
+<p>多读几本耐看的书，少熬夜，保持对世界的好奇心，也希望这个干净的小角落能陪自己走过更长的时间。</p>
+</section>
+</div>
+<div class="now-foot"><span>想了解更多背景？看看</span><a href="../about/">关于我</a><span>·</span><a href="../friends/">友链与邻居</a><span>·</span><a href="../subscribe/">订阅更新</a></div>
+</article>''','水镜近况：记录这段时间正在做的事、学到的东西和此刻的小愿望。')
+
+friend_card_text = """名称：水镜手记
+网址：https://shuijing.win/
+简介：Shuijing 的个人博客，写写随笔、整理资料，偶尔做些小工具和有意思的东西。
+头像：https://shuijing.win/avatar.webp
+RSS：https://shuijing.win/index.xml"""
+
+friend_items = [
+    ('开往 · Travellings', 'https://www.travellings.cn/', '友链接力，点击随机拜访下一位中文独立博客作者。', '往', '#3452ce', True),
+    ('十年之约', 'https://www.foreverblog.cn/', '一个人的寂寞，一群人的狂欢，记录坚持写博客的人们。', '十', '#e05a6d', True),
+    ('博友圈', 'https://www.boyouquan.com/', '博客人的朋友圈，在这里发现更多用心写作的中文独立博客。', '博', '#1e8a6d', True),
+    ('nownownow', 'https://nownownow.com/', 'Derek Sivers 发起的 /now 近况页全球索引，本站近况页的灵感来源。', 'N', '#7b5cd6', True),
+    ('旧版 Shuijing’s Blog', '../old/', '2022 年底用 Hugo 与 Tokiwa 主题搭起的最初小站存档。', '旧', '#b8763e', False),
+    ('GitHub · RongyaoLee', profile, '本站源码、知序与 QuickType 等开源小工具的托管主页。', 'G', '#2d3345', True),
+]
+friends_html = ''.join(
+    f'<a class="friend-card" href="{esc(url)}"{" target=\"_blank\" rel=\"noopener noreferrer\"" if ext else ""}>'
+    f'<span class="friend-badge" style="--badge:{color}" aria-hidden="true">{esc(badge)}</span>'
+    f'<span class="friend-meta"><span class="friend-head"><strong>{esc(fname)}</strong>{icon("out") if ext else ""}</span><p>{esc(fdesc)}</p></span></a>'
+    for fname, url, fdesc, badge, color, ext in friend_items
+)
+friends_html += f'''<a class="friend-card friend-join" href="#comments">
+<span class="friend-badge" aria-hidden="true">+</span>
+<span class="friend-meta"><span class="friend-head"><strong>虚位以待 · 申请友链</strong></span><p>如果你也在认真维护一个独立博客，欢迎在下方评论区留下站点信息，做互联网上的好邻居。</p></span></a>'''
+
+page('friends/','友链',f'''<article class="reading friends-page">
+<div class="page-hero"><div>
+<h1>友链 · 邻居</h1>
+<div class="byline">独立博客 <span>·</span> 欢迎交换友链</div>
+</div>{scene_canvas('friends_scene')}</div>
+<p class="friends-lead">独立博客就像夜空里各自亮着灯的小岛。这里收录喜欢逛的独立博客社区、朋友们的小站和与本站相连的角落，希望能和更多用心写字的人建立联系。</p>
+<h2 class="friends-section-title">好邻居与独立博客社区</h2>
+<div class="friends-grid">{friends_html}</div>
+<section class="friend-apply">
+<h2>交换友链 · 本站信息</h2>
+<p>申请友链没有复杂门槛——只要是长期维护、有自己思考的个人网站或博客都非常欢迎。可以先加上本站，再在下方留言区留下你的<strong>站点名称、链接、一句话简介</strong>和可选头像链接。</p>
+<pre class="friend-info">{esc(friend_card_text)}</pre>
+<div class="friend-copy-row">
+<button type="button" class="friend-copy-btn" data-copy-text="{esc(friend_card_text)}">{icon('copy')}复制本站信息</button>
+<span role="status"></span>
+</div>
+</section>
+{comments('notes/friends','../')}
+</article>''','水镜手记的友情链接与独立博客邻居页，欢迎在留言区交换友链。')
+
 page('about/','关于',f'''<article class="reading about"><h1>关于水镜</h1>
 <div class="prose"><p>你好，我是 Shuijing。</p>
 <p>2022 年 12 月 21 日，我在这里开了一个博客。</p>
 <p>这里收着一些随笔、整理过的资料和在浏览器里可以把玩的小作品。过去的文章和「唯我学社」也都留着，沿用当年 Hugo 和 Tokiwa 主题的样子。</p>
 <p><a href="../old/">去旧博客看看 {icon('out')}</a></p>
-<hr><p><a href="../subscribe/">订阅更新</a> · <a href="../index.xml">RSS</a></p></div></article>''')
+<hr><p><a href="../now/">近况</a> · <a href="../friends/">友链</a> · <a href="../subscribe/">订阅更新</a> · <a href="../index.xml">RSS</a></p></div></article>''')
 page('404.html','未找到页面',f'<div class="reading"><h1>没有找到这一页</h1><p class="prose">也许它还留在<a href="{prefix}old/">旧博客</a>里。</p><a class="return" href="{prefix}">{icon("back")} 回到首页</a></div>')
 agent_prompt = """请帮我关注「水镜手记」的新随笔、工具和互动作品。
 
