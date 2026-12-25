@@ -268,7 +268,34 @@ def row(p,root='./'):
 
 def illustration(p):
     scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu',
-              'tools/quicktype/':'quicktype', 'pixel/':'pixel'}
+              'tools/quicktype/':'quicktype', 'pixel/':'pixel',
+              'notes/shandong-jiafen/':'shandong_jiafen',
+              'notes/daily-physics-2/':'daily_physics_2',
+              'notes/daily-math-chem/':'daily_math_chem',
+              'notes/sine-diff-squares/':'sine_diff_squares',
+              'notes/solar-terms-poems/':'solar_terms_poems',
+              'notes/zhongkao-jiayou/':'zhongkao_jiayou',
+              'notes/reader-group/':'reader_group',
+              'notes/newyear-blessing-2023/':'newyear_blessing_2023',
+              'notes/ningbo-math-2023/':'ningbo_math_2023',
+              'notes/newyear-art-1/':'newyear_art_1',
+              'notes/reader-surveys/':'reader_surveys',
+              'notes/call-for-submissions/':'call_for_submissions',
+              'notes/history-collection/':'history_collection',
+              'notes/geography-notes/':'geography_notes',
+              'notes/crystal-problem-tips/':'crystal_problem_tips',
+              'notes/hybridization-tips-1/':'hybridization_tips_1',
+              'notes/addition-multiplication-principle/':'addition_multiplication_principle',
+              'notes/planetary-to-schrodinger-1/':'planetary_to_schrodinger_1',
+              'notes/physics-olympiad-optics/':'physics_olympiad_optics',
+              'notes/high-school-confusion/':'high_school_confusion',
+              'notes/about-semifinals/':'about_semifinals',
+              'notes/physics-olympiad-39-prelim/':'physics_olympiad_39_prelim',
+              'notes/physics-olympiad-intro-1/':'physics_olympiad_intro_1',
+              'notes/about-handwriting/':'about_handwriting',
+              'notes/double-reduction-thoughts/':'double_reduction_thoughts',
+              'notes/classical-chinese-essay/':'classical_chinese_essay',
+              'notes/wechat-mp-qa/':'wechat_mp_qa'}
     scenes.update({'old/'+row[1]:scene for row,scene in zip(oldposts,('greeting','host','survey'))})
     scene = scenes.get(p['url'], 'reopening')
     w,h = (48,48) if p['url'].startswith('old/') else (128,96)
