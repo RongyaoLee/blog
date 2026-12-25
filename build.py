@@ -60,6 +60,8 @@ def put(path, s):
 
 for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp']:
     shutil.copyfile(src/file, out/file)
+if (src/'mp-media').is_dir():
+    shutil.copytree(src/'mp-media', out/'mp-media', dirs_exist_ok=True)
 shutil.copyfile(src/'newyear.html', out/'fireworks.html')
 # Publish only the named releases, never the entire downloads directory.
 student_zip = Path('downloads/zhixu-student.zip')
@@ -83,7 +85,8 @@ for p in sorted(src.glob('????-??-??-*.md'),reverse=True):
     title=title.removeprefix('# ').strip()
     date=dt.date.fromisoformat(p.name[:10])
     kind=meta.split('·')[-1].strip()
-    line=re.sub(r'[*_`#]|\[([^]]+)\]\([^)]+\)',r'\1',prose.split('\n')[0])
+    first_txt=next((re.sub(r'!\[[^\]]*\]\([^)]+\)','',ln).strip() for ln in prose.split('\n') if re.sub(r'!\[[^\]]*\]\([^)]+\)','',ln).strip()), '图文内容')
+    line=re.sub(r'[*_`#]|\[([^]]+)\]\([^)]+\)',r'\1',first_txt)
     summary=line[:76]+('…' if len(line)>76 else '')
     posts.append(dict(title=title,cat=kind,date=str(date),summary=summary,url='notes/'+slug+'/',content=md.render(prose),text=prose))
 posts.insert(0,dict(title='圣诞许愿树',cat='互动',date='2026-12-23',summary='转动圣诞树，拆一颗陌生人的彩蛋，或挂上自己的祝福。',url='christmas/',text='互动 圣诞树 圣诞节 祝福 彩蛋 3D 星空'))
@@ -145,7 +148,7 @@ owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
 ).group(1)
 profile = 'https://github.com/' + quote(owner, safe='')
 pages = []
-nav_links=[('首页','','home'),('文章归档','archive/','archive'),('工具','tools/','tools'),('关于我','about/','person'),('旧博客','old/','book')]
+nav_links=[('首页','','home'),('文章归档','archive/','archive'),('唯我学社','weiwo/','book'),('工具','tools/','tools'),('关于我','about/','person'),('旧博客','old/','book')]
 by_year={}
 for p in posts:
     by_year.setdefault(p['date'][:4],[]).append(p)
@@ -293,6 +296,9 @@ page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
 page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
 <div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件。')
+weiwo_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='唯我学社')
+page('weiwo/', '唯我学社', f'''<section><div class="headline"><h1>唯我学社</h1><span>共 {sum(1 for p in posts if p["cat"]=="唯我学社")} 篇</span></div>
+<div class="pieces">{weiwo_cards}</div></section>''', '原微信公众号「唯我学社」发表的文章与贴图归档，保留全部原文配图。')
 page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool">
 <a class="return" href="../">{icon('back')} 全部工具</a>
 <div class="qt-intro"><div>
