@@ -125,7 +125,7 @@ tomato = dict(title='番茄自习室 · 像素番茄钟', cat='工具', date='20
               summary='看一列车驶过晚霞，专注 25 或 50 分钟。可全屏，也能缩成桌面小窗，每完成一轮就收获番茄。',
               text='番茄自习室 4.0 像素番茄钟 专注 计时器 休息 置顶 浮窗 自习 全屏 番茄农场 图鉴 学习记录 期末复习 Windows 免安装 下载 Pomodoro')
 posts.insert(0,tomato)
-posts.sort(key=lambda p:p['date'],reverse=True)
+posts.sort(key=lambda p:(p['date'], p['url']=='notes/scorebraille/'),reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
 oldposts=[
     ('2023 新年祝词','post/新年祝词/','2023-01-01'),
@@ -154,7 +154,7 @@ for entry, p in zip(search, posts):
 for label, path, info in [
     ('唯我学社', 'weiwo/', '公众号文章与原图，按学科和主题浏览。'),
     ('文章归档', 'archive/', '按年份查找文章、工具和互动作品。'),
-    ('工具', 'tools/', '下载番茄自习室、知序与 QuickType。'),
+    ('工具', 'tools/', '试用谱点，下载番茄自习室、知序与 QuickType。'),
     ('关于我', 'about/', '关于水镜和这个博客。'),
     ('旧博客', 'old/', '回到最初的 Shuijing’s Blog。'),
 ]:
@@ -414,7 +414,7 @@ def illustration(p):
         <source media="(prefers-reduced-motion:reduce)" srcset="{prefix}tomato/still-4.webp">
         <img src="{prefix}tomato/cover-4.webp" alt="" width="192" height="144" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated"></picture></span>'''
     scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu',
-              'tools/quicktype/':'quicktype', 'pixel/':'pixel',
+              'tools/quicktype/':'quicktype', 'pixel/':'pixel', 'notes/scorebraille/':'scorebraille',
               'notes/shandong-jiafen/':'shandong_jiafen',
               'notes/daily-physics-2/':'daily_physics_2',
               'notes/daily-math-chem/':'daily_math_chem',
@@ -482,7 +482,7 @@ home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{f
 page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
 page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
-<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件。')
+<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件，包括谱点、番茄自习室、知序和 QuickType。')
 weiwo_cards = ''.join(feature(p,'../') for p in club_posts)
 subject_options = ''.join(f'<option value="{esc(label)}">{esc(label)}</option>' for label in subjects)
 page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>唯我学社</h1><span id="club-count" role="status">共 {len(club_posts)} 篇</span>
@@ -900,5 +900,32 @@ for archived in (out/'old').rglob('*.html'):
     html = archived.read_text('utf-8')
     if re.search(r'(?i)@waline/client|<section[^>]+data-topic=|<script[^>]+/comments(?:-\w+)?\.js', html):
         raise ValueError(f'Comment widget found in archive: {archived.relative_to(out)}')
+
+# Keep the same app bytes as the signed release. The standalone app already has
+# its own CSP, favicon and scoped service worker. Never inject blog analytics.
+import zipfile
+score_folder = Path('downloads/scorebraille/v0.3.2')
+score_hashes = {
+    'ScoreBraille-release.apk': 'cc02b33dac30c7d0c39392653b9a436e47f255c9ec8e2287ae656cb6385fa905',
+    'ScoreBraille-web.zip': '685af657341a468672a4a89ff85f59b5482fb41e08093f138f8407f7fd00eadb',
+    'ScoreBraille-win-x64.zip': '2e96ee84d6c7df612fba9831032eb203be27fcc7879ade5c8f448925af6f767b',
+}
+(out / score_folder).mkdir(parents=True, exist_ok=True)
+for filename, digest in score_hashes.items():
+    package = score_folder / filename
+    if hashlib.sha256((src / package).read_bytes()).hexdigest() != digest:
+        raise ValueError(f'Unexpected ScoreBraille release file: {filename}')
+    shutil.copyfile(src / package, out / package)
+put(score_folder / 'SHA256SUMS.txt', ''.join(f'{digest}  {filename}\n'
+                                            for filename, digest in score_hashes.items()))
+app_dir = out / 'tools' / 'scorebraille'
+app_dir.mkdir(parents=True, exist_ok=True)
+with zipfile.ZipFile(src / score_folder / 'ScoreBraille-web.zip') as bundle:
+    if not {'index.html', 'sw.js', 'app.js', 'LICENSE'} <= set(bundle.namelist()):
+        raise ValueError('Incomplete offline ScoreBraille package')
+    for member in bundle.namelist():
+        if not re.fullmatch(r'[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*', member):
+            raise ValueError('Unexpected path in ScoreBraille package')
+        (app_dir / member).write_bytes(bundle.read(member))
 
 print('Generated',len(pages),'sitemap entries for',base)

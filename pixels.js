@@ -981,7 +981,89 @@ function friends_scene(g,t){
   starGlint(box,dot,108,22,2+round(cos(t*3.2)),'#9bf6ff');
 }
 
-const scenes={reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype,pixel,now_scene,friends_scene};
+// A single quaver on the left, a six-dot cell on the right. The light
+// travels over the spine and catches each raised dot in reading order.
+function scorebraille(g,t){
+  const {box,dot,line,oval,tile}=pen(g);
+  const ink='#282443',paper='#fff6d7',gold='#ffbd52',mint='#54e5d1';
+  const turn=t*PI/3, lift=round(sin(turn)*1.6), cycle=(t+5.35)%6;
+  // A book floating above the last clouds of the evening.
+  ['#26254d','#343369','#444387','#60549e','#8a6bb4','#b982ba','#e394b1','#ffb697'].forEach((c,i)=>box(0,12*i,128,12,c));
+  for(let i=0;i<33;i++){
+    const x=floor(noise(117+i)*128),y=floor(noise(71+i)*79);
+    dot(x,y,i%3?'#c8c2ff':'#fff2bf');
+  }
+  for(const [x,y] of [[7,31],[24,9],[49,14],[74,6],[113,15],[121,47],[9,68]]){
+    starGlint(box,dot,x,y,2+round(sin(turn*2+x)),'#f7bf85','#fffde6');
+  }
+  for(const [x,y,w] of [[-3,81,17],[16,89,11],[118,81,14],[95,95,18],[53,96,26]]){
+    const dx=round(3*cos(turn+x));
+    oval(x+dx,y,w,w-4,'#ffe5bf');oval(x+dx,y+3,w,w-4,'#ffcab4');
+    oval(x+dx+5,y+7,w,w-4,'#e394b1');
+  }
+  oval(64,87,37,3,'#563c8266');
+  // Indigo binding, gold-edged leaves and the curved fold of each page.
+  const y=lift;
+  tile(54,71+y,20,15,ink);tile(56,73+y,16,11,'#345389');
+  for(const side of [-1,1]){
+    for(let d=0;d<=54;d++){
+      const x=side<0?63-d:64+d;
+      const bend=round(9*((d-32)/34)**2), top=19+y+bend;
+      box(x,top+2,1,60,ink);
+      if(d>52)continue;
+      box(x,top+2,1,58,'#236077');
+      box(x,top+2,1,55,mint);
+      if(d>50)continue;
+      box(x,top+1,1,55,ink);box(x,top+1,1,53,'#cf8161');
+      box(x,top+1,1,51,'#ffe5a2');dot(x,top+52,'#fff0b5');
+      if(d>48)continue;
+      box(x,top-1,1,51,ink);
+      if(d===48)continue;
+      box(x,top+1,1,47,d<3?'#dfaa81':d<6?'#f4cb98':d<10?'#ffe6b7':paper);
+      box(x,top+1,1,1,'#fffef1');dot(x,top+48,'#efc28d');
+      if(d<1)box(x,top+1,1,51,'#93505c');
+    }
+  }
+  // Folded red silk bookmark.
+  for(let i=0;i<8;i++){
+    const x=94+i;
+    box(x,67+y,1,20-Math.min(i,7-i),ink);
+    if(i>0&&i<7)box(x,67+y,1,19-Math.min(i,7-i),i<3?'#ff956c':'#dd475a');
+  }
+  // Only the light moves over the notation, leaving its pitch unchanged.
+  for(let j=0;j<5;j++)box(20,32+y+7*j,36,1,'#958293');
+  box(40,26+y,3,27,ink);
+  for(let j=0;j<13;j++){
+    const x=42+round(7*sin(j*.16)),w=j<5?4:j<9?3:2;
+    box(x,26+y+j,w,1,ink);
+  }
+  for(let i=-6;i<=6;i++){
+    const h=round(4.1*Math.sqrt(1-i*i/43));
+    box(36+i,53+y-round(i*.34)-h,1,h*2+1,ink);
+  }
+  line(32,52+y,35,51+y,'#73619f');dot(36,51+y,'#a191c6');
+  // A soft bevel and a cast shadow keep the two columns legible at rest.
+  for(let i=0;i<6;i++){
+    const x=84+15*floor(i/3),cy=31+y+14*(i%3);
+    const age=cycle-2.15-i*.42, lit=age>=0&&age<.75;
+    oval(x+1,cy+2,5,5,'#d8a67c');oval(x,cy,5,5,ink);
+    oval(x,cy,4,4,lit?'#cb593f':'#236077');
+    oval(x,cy-1,4,3,lit?gold:mint);
+    box(x-2,cy-3,3,1,'#fffbe8');dot(x-3,cy-2,'#fffbe8');
+    if(lit)starGlint(box,dot,x+2,cy-2,1+round(2*sin(age*PI/.75)),'#ffef9d');
+  }
+  // A small comet rises along the stem, then hops across the gutter.
+  if(cycle<2.2)for(let i=6;i>=0;i--){
+    const p=(cycle-.055*i)/2.2;
+    if(p<0)continue;
+    const x=round(36+48*p*p),cy=round(53+y-22*p-30*sin(PI*p));
+    if(i)box(x,cy,i>3?1:2,i>3?1:2,i>3?'#d76957':gold);
+    else starGlint(box,dot,x,cy,3,'#f88945','#fff');
+  }
+  if(cycle>=4.6)starGlint(box,dot,22,63+y,2+round(sin(4*turn)),gold);
+}
+
+const scenes={scorebraille,reopening,fireworks,greeting,host,survey,christmas,zhixu,quicktype,pixel,now_scene,friends_scene};
 /* @weiwo */
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 const cards=new Map();
