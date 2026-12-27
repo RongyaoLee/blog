@@ -27,6 +27,7 @@ md = MarkdownIt('commonmark', {'html': False, 'typographer': True}).enable('tabl
 name = '水镜手记'
 description = 'Shuijing 的个人博客，收录随笔、工具、互动作品和自 2022 年起的旧站存档。'
 icons = {
+    'bookmark':'<path d="M6 4a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 4v17l-6-4.25L6 21Z"/>',
     'eye':'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     'globe':'<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
     'copy':'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/>',
@@ -62,7 +63,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','journal.js','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp','quicktype-ui.webp']:
+for file in ['style.css','journal.js','shelf.js','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp','quicktype-ui.webp']:
     shutil.copyfile(src/file, out/file)
 if (src/'mp-media').is_dir():
     shutil.copytree(src/'mp-media', out/'mp-media', dirs_exist_ok=True)
@@ -175,10 +176,27 @@ def styles_for(path, body, tool):
     enabled = {'tool': tool, 'comments': 'data-topic=' in body,
                'reader': 'data-progress' in body, 'club': 'data-kind="唯我学社"' in body,
                'profile': path in ('now/','friends/')}
-    return css_blocks.sub(lambda m: m[2] if enabled[m[1]] else '', critical_css)
+    enabled['archive'] = path=='archive/'
+    enabled['listing'] = 'class="pieces"' in body
+    enabled['home'] = path==''
+    css = critical_css
+    if enabled['archive'] or enabled['reader']:
+        css += '\n' + shelf_styles
+    return css_blocks.sub(lambda m: m[2] if enabled[m[1]] else '', css)
 
 # Cache scripts independently across page turns, without blocking HTML parsing.
 ui_script = versioned('journal.js')
+# Lists, archive, and static pages don't need lightbox gestures or the reading toolbar.
+journal = (src/'journal.js').read_text('utf-8')
+basic, reading_bundle = journal.split('/* @article-start */')
+_, common_end = reading_bundle.split('/* @article-end */')
+put('journal-base.js', basic + common_end)
+basic_script = versioned('journal-base.js')
+shelf_script = versioned('shelf.js')
+shelf_styles = (src/'shelf.css').read_text('utf-8')
+reader_styles = (src/'reader.css').read_text('utf-8')
+reader_script = (src/'reader.js').read_text('utf-8')
+comment_boot = (src/'comments-boot.js').read_text('utf-8')
 art = (src / 'pixels.js').read_text('utf-8')
 club_art = (src / 'weiwo.js').read_text('utf-8')
 assert art.count('/* @weiwo */') == 1
@@ -249,6 +267,8 @@ def comments(path,root):
 <button hidden type="button" class="sj-login">GitHub 登录</button></div>
 <div hidden role="status" class="sj-owner-panel"></div>
 <noscript>请启用 JavaScript 查看评论。</noscript>
+<small class="sj-loading" role="status" hidden></small>
+<button type="button" class="sj-load-retry" hidden>重新加载评论</button>
 <div class="sj-composer"><form hidden>
 <div class="sj-box">
   <div class="sj-head">
@@ -275,7 +295,7 @@ def comments(path,root):
 <div role="status" class="sj-notice"></div>
 <button class="sj-more" type="button" hidden>查看更多</button>
 </section>
-<script defer fetchpriority="low" src="{root}{thread_script}"></script>'''
+<script data-bundle="{root}{thread_script}">{comment_boot}</script>'''
 
 site_views = f'''<a class="site-views" href="{prefix}visits/" data-views hidden title="查看世界和中国访问地图">
 {icon('globe')}<span>总访问 <b data-count="total"></b></span><span>今日 <b data-count="today"></b></span><span class="map-a11y">查看访问地图</span></a>'''
@@ -299,6 +319,15 @@ def page(path, heading, body, desc=description,tab=None):
         page_css += '\n' + (src/'visits.css').read_text('utf-8')
     if 'data-topic=' in body:
         page_css += '\n' + (src / 'emoji.css').read_text('utf-8')
+        page_css += '\n' + (src / 'comment-ux.css').read_text('utf-8')
+    is_reading = 'data-progress' in body
+    journal_script = ui_script if is_reading else basic_script
+    shelf = f'<script defer src="{root}{shelf_script}"></script>' if is_reading or path=='archive/' else ''
+    if path.startswith('notes/') and '<div class="prose">' in body:
+        page_css += '\n' + reader_styles
+        # Create fragment targets before the browser resolves an incoming article link.
+        body = body.replace('</div><div class="endmark"', '</div><script>' + reader_script + '</script><div class="endmark"', 1)
+    notice = f'''<div class="save-toast" id="save-notice" role="status" hidden><span></span><a href="{root}archive/?saved=1" hidden>查看收藏</a></div>''' if shelf else ''
     title=(heading+' · ' if heading else '')+name
     primary, more = [], []
     for caption,href,key in nav_links:
@@ -314,12 +343,16 @@ def page(path, heading, body, desc=description,tab=None):
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="{esc(desc)}">
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
+<meta property="og:type" content="{'article' if is_reading else 'website'}"><meta property="og:site_name" content="{name}"><meta property="og:locale" content="zh_CN">
+<meta property="og:url" content="{esc(base)}/{quote(path)}"><meta property="og:image" content="{esc(base)}/{touch}"><meta property="og:image:alt" content="水镜手记头像">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#f4f5f8">
 
 <link rel="canonical" href="{esc(base)}/{quote(path)}">
 <link rel="alternate" type="application/rss+xml" title="{name}" href="{root}index.xml">
-<script>try{{const t=localStorage.getItem('sj-theme');if(t)document.documentElement.dataset.mode=t}}catch{{}}</script>
-<script defer data-index="{root}{index_script}" src="{root}{ui_script}"></script>
-{animations}
+<script>try{{const t=localStorage.getItem('sj-theme');if(t==='dark'||t==='light')document.documentElement.dataset.mode=t;document.querySelector('meta[name=theme-color]').content=(document.documentElement.dataset.mode?document.documentElement.dataset.mode==='dark':matchMedia('(prefers-color-scheme:dark)').matches)?'#131417':'#f4f5f8'}}catch{{}}</script>
+<script defer data-index="{root}{index_script}" src="{root}{journal_script}"></script>
+{animations}{shelf}
 <style>{page_css}</style>
 </head><body data-root="{root}">
 <a href="#main" class="skip">跳到正文</a>
@@ -341,12 +374,23 @@ btn.parentNode.addEventListener('keydown',e=>{{if(e.key==='Escape'&&btn.getAttri
 <div class="center"><main id="main">{body}</main>
 <footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <span><a href="{root}now/">近况</a>　<a href="{root}friends/">友链</a>　<a href="{root}subscribe/">订阅更新</a>　<a href="{root}index.xml">RSS</a></span></footer></div>
 </div>
+{notice}
 <dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章、工具与旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">关闭</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
 </body></html>'''
     put(path if path.endswith('.html') else path+'index.html',content)
+def save_button(p, compact=False):
+    label = '' if compact else '<span>收藏</span>'
+    return f'''<button class="save-item" type="button" hidden aria-pressed="false" aria-label="收藏《{esc(p["title"])}》" data-save="{esc(p["url"])}">{icon("bookmark")}{label}</button>'''
+
+def reading_actions(p, href, caption):
+    return f'''<div class="reading-actions"><a class="return" href="{href}">{icon('back')} {caption}</a>
+    {save_button(p)}<button type="button" id="copy-url" aria-label="复制本页链接" title="复制本页链接" hidden>{icon('copy')}<span>复制链接</span></button></div>
+    <input type="text" aria-label="本页链接" id="manual-url" readonly hidden>'''
+
 def row(p,root='./'):
-    return f'''<a class="entry" href="{root+p['url']}"><time datetime="{p['date']}">{p['date'][5:].replace('-',' / ')}</time>
-    <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span>{icon('out')}</a>'''
+    topics = ' '.join(p.get('subjects',[]))
+    return f'''<div class="archive-row" data-category="{esc(p["cat"])}" data-topics="{esc(topics)}"><a class="entry" href="{root+p['url']}"><time datetime="{p['date']}">{p['date'][5:].replace('-',' / ')}</time>
+    <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span></a>{save_button(p, True)}</div>'''
 
 def illustration(p):
     scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu',
@@ -425,7 +469,7 @@ page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>
 <select id="subject" aria-label="按学科或主题筛选文章" hidden><option value="">全部主题</option>{subject_options}</select></div>
 <div class="pieces">{weiwo_cards}</div></section>''', '原微信公众号「唯我学社」发表的文章与贴图归档，保留全部原文配图。')
 page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
-<a class="return" href="../">{icon('back')} 全部工具</a>
+{reading_actions(quicktype, '../', '全部工具')}
 <div class="qt-intro"><div>
 <h1>{esc(quicktype['title'])}</h1>
 <div class="byline">Windows 10 / 11 <span>·</span> 纯本地离线 <span>·</span> 免安装{page_views}</div>
@@ -490,7 +534,7 @@ page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail
 {clap_widget('tools/quicktype')}
 </article>''',quicktype['summary'],tab='tools/')
 page(zhixu['url'],zhixu['title'],f'''<article class="reading tool-detail" data-progress>
-<a class="return" href="../">{icon('back')} 全部工具</a>
+{reading_actions(zhixu, '../', '全部工具')}
 <h1>{esc(zhixu['title'])}</h1>
 <div class="byline">学生版 1.0 <span>·</span> Windows 10 / 11 · Android 7.0+{page_views}</div>
 <p>为了帮大家准备人工智能期末考试，我做了这套离线练习工具，现已同时提供 <strong>Windows 电脑版</strong> 与 <strong>Android 手机版（APK）</strong>。</p>
@@ -547,14 +591,23 @@ for idx, p in enumerate(article_posts):
     )
     post_nav = f'<nav class="post-nav" aria-label="相邻文章">{prev_card}{next_card}</nav>' if (newer or older) else ''
     back_href, back_label = ('../../weiwo/', '唯我学社') if p['cat'] == '唯我学社' else ('../../archive/', '文章归档')
-    page(p['url'], p['title'], f'''<article class="reading" data-progress><a class="return" href="{back_href}">{icon('back')} {back_label}</a>
+    page(p['url'], p['title'], f'''<article class="reading" data-progress>{reading_actions(p, back_href, back_label)}
 <h1>{esc(p['title'])}</h1><div class="byline"><time datetime="{p['date']}">{p['date'].replace('-','.')}</time><span>{esc(p['cat'])}</span>{page_views}</div>
 <div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{clap_widget(p['url'].strip('/'))}{post_nav}{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'],tab=back_href.removeprefix('../../'))
-archive='<section class="inside sub"><h1>归档</h1>'
+archive_kinds=list(dict.fromkeys(p['cat'] for rows in by_year.values() for p in rows))
+kinds_html=''.join(f'<option value="{esc(k)}">{esc(k)}</option>' for k in archive_kinds)
+archive=f'''<section id="shelf" class="inside sub"><div class="archive-heading"><h1>归档</h1>
+<span id="matches" role="status">{sum(map(len,by_year.values()))} 篇</span>
+<button type="button" id="only-saved" hidden aria-pressed="false" aria-label="仅看本机收藏">{icon("bookmark")}<span>收藏</span></button></div>
+<div id="archive-tools" hidden><label class="archive-search">{icon('search')}<input type="search" id="archive-query" aria-label="按标题、年份或学科筛选归档" placeholder="标题、年份、学科" autocomplete="off" maxlength="100"></label>
+<select id="archive-kind" aria-label="按分类筛选归档"><option value="">全部分类</option>{kinds_html}</select></div>
+<p id="archive-footnote" hidden>收藏只保存在当前浏览器，清除网站数据后会移除。</p>
+<div id="archive-empty" hidden><p id="empty-reason"></p><button type="button" id="reset-archive">查看全部文章</button></div>'''
 for year,items in sorted(by_year.items(),reverse=True):
-    archive+=f'<h2 id="y{year}">{year}</h2>'+''.join(row(p,'../') for p in sorted(items,key=lambda item:item['date'],reverse=True))
-archive+=f'<h2>旧博客</h2><a class="oldline" href="../old/">回到最初的 Shuijing’s Blog {icon("out")}</a></section>'
-page('archive/','归档',archive)
+    archive+=f'<section class="year-group" data-year="{year}"><h2 id="y{year}">{year}<small>{len(items)} 篇</small></h2>'
+    archive+=''.join(row(p,'../') for p in sorted(items,key=lambda item:item['date'],reverse=True))+'</section>'
+archive+=f'<div id="old-entrance"><h2>旧博客</h2><a class="oldline" href="../old/">回到最初的 Shuijing’s Blog {icon("out")}</a></div></section>'
+page('archive/','归档',archive,'按标题、年份或学科查找文章、互动作品与工具，也能查看本机收藏。')
 atlas = (src/'visits.html').read_text('utf8')
 # Public page keys map only to known destinations. Keep the reporting label
 # separate for legacy pages, which share one counter.

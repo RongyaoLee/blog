@@ -308,6 +308,17 @@ choices.setAttribute('role','group');
 panel.append(tabs,choices);
 picker.append(toggle,panel);
 draft.after(picker);
+// Match the textarea's actual limit (including surrogate pairs), even after
+// restoring a reply or inserting an emoji at the caret.
+const count=make('small','sj-length');
+picker.append(count);
+function updateLength(){
+  count.hidden=!draft.value || !(draft.maxLength>0);
+  count.textContent=count.hidden?'':draft.value.length+' / '+draft.maxLength;
+  count.classList.toggle('is-near',draft.maxLength-draft.value.length<=50);
+}
+draft.addEventListener('input',updateLength);
+updateLength();
 let selected='常用', composing=false;
 const lengthWarning='剩余字数不足，请删减后再插入。';
 draft.addEventListener('input',()=>{if(result.textContent===lengthWarning)result.textContent=''});
@@ -575,8 +586,8 @@ if(canLogin){
   });
 }
 function actionsFor(record,confirming=false){
-  const {actions,reply,item}=record;
-  actions.replaceChildren(reply);
+  const {actions,reply,permalink}=record;
+  actions.replaceChildren(permalink,reply);
   if(!owner)return;
   const remove=control(confirming?'确认删除':'删除','sj-delete');
   remove.onclick=()=>{if(!changing && !send.disabled && owner){
@@ -726,6 +737,40 @@ const when=new Intl.DateTimeFormat('zh-CN',{
 });
 const known=new Set();
 const replies=new Map();
+function linkFor(item,body){
+  const link=make('a','sj-permalink'), feedback=make('span','sj-copy-status');
+  // Exclude URL parameters (e.g. tracking codes) from the shared address.
+  link.href=location.origin+location.pathname+'#comment-'+item.id;
+  link.title='复制评论链接';
+  link.setAttribute('aria-label','复制 '+item.nickname+' 的评论链接');
+  feedback.setAttribute('role','status');
+  link.append(feedback);
+  let hide, manual;
+  link.onclick=async event=>{
+    if(event&&(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.button>0))return;
+    event?.preventDefault();
+    clearTimeout(hide);
+    try{
+      await navigator.clipboard.writeText(link.href);
+      feedback.textContent='已复制';
+      hide=setTimeout(()=>{feedback.textContent=''},1800);
+    }catch{
+      if(!manual){
+        manual=make('input','sj-manual-link');
+        manual.readOnly=true;
+        manual.value=link.href;
+        manual.setAttribute('aria-label','请手动复制此评论链接');
+        manual.onblur=()=>{manual.hidden=true};
+        manual.onkeydown=e=>{if(e.key==='Escape')link.focus()};
+        body.append(manual);
+      }
+      manual.hidden=false;
+      manual.focus({preventScroll:true});
+      manual.select();
+    }
+  };
+  return link;
+}
 function showReplies(parent){
   const group=replies.get(parent.item.id);
   if(!group)return;
@@ -738,6 +783,7 @@ function render(item,prepend=false){
   if(known.has(item.id))return;
   known.add(item.id);
   const branch=make('div','sj-branch');
+  branch.dataset.commentId=String(item.id);
   const row=make('article','sj-message'), body=make('div'), children=make('div','sj-children');
   branch.append(row,children);
   row.id='comment-'+item.id;
@@ -764,7 +810,7 @@ function render(item,prepend=false){
     line.append(meta);
   }
   const actions=make('div','sj-actions');
-  const record={actions,reply,quote,row,item,children,branch};
+  const record={actions,reply,quote,row,item,children,branch,permalink:linkFor(item,body)};
   records.set(item.id,record);
   quoteFor(record);
   actionsFor(record);
@@ -778,12 +824,85 @@ function render(item,prepend=false){
   const parent=parentId<item.id&&records.get(parentId);
   if(parent)showReplies(parent);
   else if(prepend)list.prepend(branch);
-  else list.append(branch);
+  else {
+    // A directly linked older thread may already be below the current page.
+    let i=list.children.length;
+    while(i && Number(list.children[i-1].dataset.commentId)<item.id)i--;
+    list.insertBefore(branch,list.children[i]||null);
+  }
   showReplies(record);
   if(responding?.id===item.id)replyMode(item,row);
 }
 
 let before=0, retryRead=false, reading;
+let loaded=false, pendingId=0, lookup, marked, io;
+const linkNotice=make('div','sj-link-notice');
+linkNotice.setAttribute('role','status');
+list.parentElement.insertBefore(linkNotice,list);
+function resetLink(){
+  pendingId=0;
+  lookup?.stop();
+  lookup=null;
+  marked?.classList.toggle('sj-linked',false);
+  marked=null;
+  linkNotice.replaceChildren();
+}
+function followLink(){
+  resetLink();
+  const id=Number(/^#comment-([1-9]\d{0,15})$/.exec(location.hash)?.[1]);
+  if(!Number.isSafeInteger(id+1))return;
+  pendingId=id;
+  io?.disconnect();
+  if(!loaded){
+    linkNotice.textContent='正在定位评论…';
+    linkNotice.scrollIntoView({block:'center'});
+    load();
+  }else locateComment();
+}
+async function locateComment(){
+  const id=pendingId;
+  if(!id||lookup)return;
+  // ID cursors allow one targeted GET, without walking every intervening page
+  // or moving the ordinary "查看更多" cursor past entries the reader hasn't seen.
+  if(!records.has(id)&&before>id&&!more.hidden){
+    linkNotice.textContent='正在定位评论…';
+    const request=lookup=readThread(id+1);
+    try{
+      const {page}=await request.ready;
+      if(lookup!==request)return;
+      const items=new Map([...page.items,...(page.parents||[])].map(item=>[item.id,item]));
+      const chain=[];
+      let current=items.get(id);
+      while(current&&!records.has(current.id)){
+        chain.push(current);
+        current=current.reply?.id<current.id?items.get(current.reply.id):null;
+      }
+      for(const item of chain.reverse())render(item);
+    }catch{
+      if(lookup!==request)return;
+      lookup=null;
+      const retry=control('重试','sj-retry-link');
+      retry.onclick=followLink;
+      linkNotice.replaceChildren('暂时无法定位这条评论。',retry);
+      linkNotice.scrollIntoView({block:'center'});
+      return;
+    }
+    lookup=null;
+  }
+  pendingId=0;
+  const row=records.get(id)?.row;
+  if(!row||row.hidden){
+    linkNotice.textContent='没找到这条评论，可能已被删除。';
+    linkNotice.scrollIntoView({block:'center'});
+    return;
+  }
+  linkNotice.replaceChildren();
+  marked=row;
+  row.classList.toggle('sj-linked',true);
+  row.tabIndex=-1;
+  row.focus({preventScroll:true});
+  row.scrollIntoView({block:row.offsetHeight>window.innerHeight*.7?'start':'center',behavior:'instant'});
+}
 // Race only anonymous GETs. Fast connections make just one request.
 function readThread(cursor) {
   const pending=new Set();
@@ -845,8 +964,11 @@ async function load() {
     state.textContent=known.size?'':'还没有留言。';
     more.hidden=!page.more;
     more.textContent='查看更多';
+    loaded=true;
+    if(pendingId)locateComment();
   }catch(err){
     if(current!==reading)return;
+    if(pendingId)linkNotice.replaceChildren();
     retryRead=true;
     state.textContent=err.messageForReader||(err.name==='AbortError'?'读取留言超时，请重试。':'无法连接评论服务，请稍后重试。');
     more.textContent='重新加载';
@@ -873,7 +995,7 @@ form.addEventListener('submit',async e=>{
     if(token!==session)throw Object.assign(new Error(),{messageForReader:'身份已变化，请确认后重新发表。'});
     const {item}=await api(preferred,{...data,avatar:seed},{session,timeoutMs:45000});
     render(item,true);
-    if(draft.value===data.message){draft.value='';replyMode(null);saveDraft();if(!token)newFace()}
+    if(draft.value===data.message){draft.value='';updateLength();replyMode(null);saveDraft();if(!token)newFace()}
     state.textContent='';
     result.textContent=parent?'回复已发表。':'已发表。';
     // A page requested before this write may still be in flight.
@@ -890,14 +1012,21 @@ form.addEventListener('submit',async e=>{
   }finally{send.disabled=browse.disabled=cancelReply.disabled=false;shuffle.disabled=Boolean(token)}
 });
 form.hidden=false;
+window.addEventListener('hashchange',followLink);
+// Avoid a late jump if the reader has started typing or scrolling elsewhere.
+function releaseLink(){if(pendingId)resetLink()}
+form.addEventListener('focusin',releaseLink);
+window.addEventListener('wheel',releaseLink,{passive:true});
+window.addEventListener('touchmove',releaseLink,{passive:true});
 if('IntersectionObserver' in window){
-  const io=new IntersectionObserver(entries=>{
+  io=new IntersectionObserver(entries=>{
     if(!entries.some(entry=>entry.isIntersecting))return;
     io.disconnect();
-    load();
+    if(!loaded)load();
   },{rootMargin:'230px 0px'});
   io.observe(area);
 }else load();
+if(!area.dataset.skipJump||area.dataset.skipJump!==location.hash)followLink();
 if(canLogin){
   try{restoreSession(localStorage.getItem(sessionKey)||localStorage.getItem(ownerKey))}catch{}
 }

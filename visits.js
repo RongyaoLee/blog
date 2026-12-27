@@ -14,7 +14,15 @@ const subdivision=r=>chinaCodes.has(r.country)?province(r):r.region;
 const cityKey=(r,name)=>JSON.stringify([country(r),subdivision(r),name]);
 // World mode does not load the provincial map just to label duplicate names.
 const provinces=new Map('NM内蒙古 XZ西藏 GS甘肃 SC四川 XJ新疆 YN云南 QH青海 HL黑龙江 GD广东 GX广西 HE河北 SN陕西 GZ贵州 HN湖南 JL吉林 HB湖北 AH安徽 JX江西 HA河南 FJ福建 ZJ浙江 SD山东 LN辽宁 CQ重庆 JS江苏 SX山西 NX宁夏 BJ北京 TJ天津 HI海南 TW台湾 SH上海 HK香港 MO澳门'.split(' ').map(s=>[s.slice(0,2),s.slice(2)]));
+const roman={NM:'neimenggu',XZ:'xizang',GS:'gansu',SC:'sichuan',XJ:'xinjiang',YN:'yunnan',QH:'qinghai',HL:'heilongjiang',
+  GD:'guangdong',GX:'guangxi',HE:'hebei',SN:'shaanxi',GZ:'guizhou',HN:'hunan',JL:'jilin',HB:'hubei',
+  AH:'anhui',JX:'jiangxi',HA:'henan',FJ:'fujian',ZJ:'zhejiang',SD:'shandong',LN:'liaoning',CQ:'chongqing',
+  JS:'jiangsu',SX:'shanxi',NX:'ningxia',BJ:'beijing',TJ:'tianjin',HI:'hainan',TW:'taiwan',SH:'shanghai',HK:'hongkong',MO:'macau'};
 const titleOf=new Intl.DisplayNames(['zh-CN'],{type:'region',fallback:'code'});
+const query=$('place-query');
+let index=null,browse=[],summary='',searching=false,pinned=null;
+const showingCities=()=>cityMode||(searching&&list.some(x=>x.point));
+const cityLabel=x=>x.name+' · '+fmt(x.count)+' 次';
 const maps={},cache={},pending={};
 let points=null,needPoints=false,expectedTotal=0;
 const historical={total:sum(historyRows),located:sum(historyRows),regions:historyRows};
@@ -82,6 +90,7 @@ function loadPoints(){
       if(geo&&needPoints){
         error.hidden=false;
         error.querySelector('span').textContent='城市坐标加载失败，仍可查看城市排行。';
+        if(searching)$('rank-info').textContent='找到 '+fmt(list.length)+' 条匹配记录 · 坐标加载失败，可在地图下方重试';
       }
       return;
     }
@@ -96,8 +105,10 @@ function regroup(rows,byCity){
     const key=byCity&&c?cityKey(r,c):id;
     let g=grouped.get(key);
     if(!g){
-      g={id,name,count:0,sub:byCity?loc:'',point:null};
+      g={id,name,count:0,sub:byCity?loc:'',point:null,byCity};
       if(byCity&&c){
+        g.raw=r.city;g.local=c;
+        g.province=country(r)==='CN'?provinces.get(province(r)):'';
         const label=country(r)+':'+c;
         const same=names.get(label)||[];
         same.push({g,region:subdivision(r),cn:country(r)==='CN'});
@@ -139,11 +150,11 @@ function project(){
   $('out').disabled=$('reset').disabled=zoom===1;
   $('in').disabled=zoom>=8;
 }
-function scale(z,selected){
+function scale(z){
   zoom=Math.min(8,Math.max(1,z));project();
   if(!geo)return;
   drawLabels();
-  if(cityMode)markers(list,selected);
+  if(showingCities())markers(list);
 }
 $('in').onclick=()=>scale(zoom*1.6);$('out').onclick=()=>scale(zoom/1.6);
 $('reset').onclick=()=>scale(1);
@@ -171,13 +182,17 @@ function highlight(id,txt){
   for(const [k,ps] of pathByKey)for(const p of ps)p.classList.toggle('active',k===id);
   tipText(txt||(id?valueText(id):''));
 }
+function restoreHighlight(){
+  if(pinned)highlight(pinned.id,cityLabel(pinned));
+  else highlight(active);
+}
 function link(el,id,text,onClick){
   el.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch'&&!drag)highlight(id,text)});
-  el.addEventListener('pointerleave',()=>{if(!drag)highlight(active)});
+  el.addEventListener('pointerleave',()=>{if(!drag)restoreHighlight()});
   el.addEventListener('click',e=>{if(!moved||e.detail===0)onClick()});
   el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onClick()}});
   el.addEventListener('focus',()=>highlight(id,text));
-  el.addEventListener('blur',()=>highlight(active));
+  el.addEventListener('blur',restoreHighlight);
 }
 function drawMap(){
   land.replaceChildren();pathByKey.clear();tipText('');
@@ -191,36 +206,38 @@ function drawMap(){
     group.push(el);pathByKey.set(id,group);base.append(el);
     link(el,id,null,()=>select(id));
   }
-  drawLabels();project();highlight(active);
+  project();highlight(active);
 }
 function drawLabels(){
   const labels=land.querySelector('.labels');
   labels.replaceChildren();
+  if(showingCities()&&!isPast())return;
   // Place a short label at the centroid of leading regions without collisions.
   const placed=[],size=Math.max(cn()?24:23,Math.ceil(11*geo.width/(land.clientWidth||geo.width)))/zoom;
   for(const v of order.filter(x=>x.id).slice(0,5)){
     const p=geo.regions.find(p=>p.id===v.id);
     const label=v.name.length<=5?v.name:fmt(v.count);
     const half=size*(label.length+.55)/2;
-    if((cityMode&&!isPast())||!p||p.x<half||p.y<size*.7||p.x>geo.width-half||p.y>geo.height-size*.7||
+    if(!p||p.x<half||p.y<size*.7||p.x>geo.width-half||p.y>geo.height-size*.7||
         placed.some(q=>Math.abs(p.x-q.x)<half+q.half&&Math.abs(p.y-q.y)<size*1.45))continue;
     placed.push({x:p.x,y:p.y,half});
     labels.append(svgLabel(p.x,p.y+size*.34,label,size));
   }
 }
-function markers(groups,selected){
+function markers(groups){
   land.querySelector('.points')?.remove();
-  if(!cityMode||isPast())return;
+  if(!showingCities()||isPast())return;
   const g=shape('g',{class:'points'});land.append(g);
   const unit=geo.width/(land.clientWidth||geo.width)/zoom;
   const radius=Math.max((cn()?8:7)/zoom,4.5*unit),placed=[];
-  const candidates=selected?[selected,...groups]:groups;
+  const candidates=pinned?[pinned,...groups]:groups;
   for(const x of candidates){
     if(!x.point)continue;
-    const [px,py]=x.point,label=x.name+' · '+fmt(x.count)+' 次';
+    const [px,py]=x.point,label=cityLabel(x);
     if(placed.some(([x,y])=>Math.hypot(x-px,y-py)<2*radius+2*unit))continue;
     placed.push(x.point);
     const dot=shape('circle',{cx:px,cy:py,r:radius,role:'button','aria-label':label});
+    if(x===pinned)dot.setAttribute('class','on');
     link(dot,x.id,label,()=>focusCity(x));
     g.append(dot);
     if(placed.length===80)break;
@@ -228,37 +245,143 @@ function markers(groups,selected){
 }
 function focusCity(x){
   if(x.point){
-    [cx,cy]=x.point;scale(Math.max(zoom,2.4),x);
-    for(const n of land.querySelectorAll('circle'))n.classList.toggle('on',+n.getAttribute('cx')===x.point[0]&&+n.getAttribute('cy')===x.point[1]);
+    pinned=x;
+    [cx,cy]=x.point;scale(Math.max(zoom,2.4));
+    markCurrent();
   }
-  highlight(x.id,x.name+' · '+fmt(x.count)+' 次');
+  highlight(x.id,cityLabel(x));
 }
 function select(id){
-  active=id;cityMode=true;visible=10;drawMap();showList();
+  resetSearch();active=id;cityMode=true;visible=10;drawMap();showList();
+}
+function markCurrent(){
+  const rows=$('ranks').children;
+  for(let i=0;i<rows.length;i++){
+    const row=rows[i].children[0];
+    if(list[i]?.point)row.setAttribute('aria-current',String(list[i]===pinned));
+  }
 }
 function showRows(){
   const ranks=$('ranks');ranks.replaceChildren();
+  ranks.classList.toggle('matches',searching);
   list.slice(0,visible).forEach((x,i)=>{
-    const item=make('li'),canPick=cityMode?!!x.point:!!x.id;
+    const item=make('li'),canPick=x.byCity?!!x.point:!!x.id;
     const row=make(canPick?'button':'div','place');
     const name=make('span','pname',x.name);
-    if(x.sub&&!active)name.append(make('small','',x.sub));
-    const bar=make('span','track'),width=make('i');
-    width.style.width=100*x.count/list[0].count+'%';bar.append(width);
-    row.append(make('em','',i+1),name,bar,make('b','',fmt(x.count)),make('span','chev',canPick?(cityMode?'⌖':'›'):''));
+    const detail=searching?x.detail+(x.byCity&&!canPick&&points?' · 暂无坐标':''):(!active&&x.sub);
+    if(detail)name.append(make('small','',detail));
+    if(searching)row.append(name);
+    else{
+      const bar=make('span','track'),width=make('i');
+      width.style.width=100*x.count/list[0].count+'%';bar.append(width);
+      row.append(make('em','',i+1),name,bar);
+    }
+    row.append(make('b','',fmt(x.count)+(searching?' 次':'')),make('span','chev',canPick?(x.byCity?'⌖':'›'):''));
     if(canPick){
-      row.setAttribute('aria-label',x.name+'，'+fmt(x.count)+' 次'+(cityMode?'，在地图上定位':'，查看分布'));
+      row.setAttribute('aria-label',x.name+'，'+(detail?detail+'，':'')+fmt(x.count)+' 次'+(x.byCity?'，在地图上定位':'，查看分布'));
       row.onclick=()=>{
-        if(cityMode)focusCity(x);else select(x.id);
+        if(x.byCity)focusCity(x);
+        else{
+          if(x.toChina){area='china';load(x.toChina)}
+          else{zoom=1;select(x.id)}
+          $('rank-title').focus({preventScroll:true});
+        }
         $('map-stage').scrollIntoView({block:'nearest'});
       };
-      row.onpointerenter=e=>{if(e.pointerType==='mouse')highlight(x.id,x.name+' · '+fmt(x.count)+' 次')};
-      row.onpointerleave=()=>highlight(active);
+      row.onpointerenter=e=>{if(e.pointerType==='mouse')highlight(x.id,cityLabel(x))};
+      row.onpointerleave=restoreHighlight;
+      row.onfocus=()=>highlight(x.id,cityLabel(x));
+      row.onblur=restoreHighlight;
     }
     item.append(row);ranks.append(item);
   });
+  markCurrent();
   $('more').hidden=visible>=list.length;
 }
+// Build one local index on first input. A region and its cities overlap, so
+// matches show individual counts without treating them as a single ranking.
+const fold=s=>s.normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f\s.'’ʼ‧·_-]/gu,'');
+function placeIndex(){
+  const entries=[];
+  function add(x,detail,...aliases){
+    const entry={...x,detail,terms:[x.name,...aliases].filter(Boolean).map(fold)};
+    entries.push(entry);
+    return entry;
+  }
+  if(!cityMode){
+    const english=new Intl.DisplayNames(['en'],{type:'region',fallback:'code'});
+    for(const x of order)if(x.id){
+      if(cn())add(x,'省级地区',x.id,roman[x.id]);
+      else add(x,'国家和地区',x.id,english.of(x.id));
+    }
+  }
+  if(!cn()&&(!cityMode||active==='CN')&&!isPast()){
+    const counts=new Map();
+    for(const r of designs)if(country(r)==='CN'&&provinces.has(province(r))){
+      const id=province(r);
+      counts.set(id,(counts.get(id)||0)+r.count);
+    }
+    for(const [id,count] of counts){
+      add({id:'CN',name:provinces.get(id),count,toChina:id},'中国 · 省级地区','CN-'+id,roman[id]);
+    }
+  }
+  if(!isPast())for(const x of cityMode?browse:regroup(designs,true)){
+    if(!x.raw)continue;
+    const region=x.province||x.sub;
+    const entry=add(x,'城市 · '+region,x.raw,x.local);
+    entry.full=fold(region+x.local);
+  }
+  return entries;
+}
+function resetSearch(){
+  query.value='';searching=false;pinned=null;index=null;
+}
+function showMatches(){
+  const term=fold(query.value).replace(/^(.{2,})[省市]$/u,'$1').replace(/^(.{2,3})省(?=..)/u,'$1');
+  searching=!!query.value.trim();
+  $('place-clear').hidden=!query.value;
+  list=browse;
+  let msg=summary;
+  if(searching){
+    index??=placeIndex();
+    const exact=[],partial=[];
+    if(term)for(const item of index){
+      if(item.terms.includes(term)||item.full===term)exact.push(item);
+      else if(item.terms.some(t=>t.includes(term)))partial.push(item);
+    }
+    list=exact.concat(partial);
+    msg=list.length?'找到 '+fmt(list.length)+' 条匹配记录':'当前范围内没有匹配的访问记录';
+  }
+  needPoints=!points&&list.some(x=>x.raw);
+  if(!needPoints)error.hidden=true;
+  else if(error.hidden){
+    if(searching)msg+=' · 正在加载城市坐标…';
+    loadPoints();
+  }
+  $('rank-info').textContent=msg;
+  drawLabels();markers(list);showRows();
+}
+function findPlaces(){
+  if(!geo)return;
+  if(pinned){zoom=1;project()}
+  pinned=null;visible=10;highlight(active);showMatches();
+}
+query.oninput=e=>{if(!e.isComposing)findPlaces()};
+query.oncompositionend=findPlaces;
+$('place-clear').onclick=()=>{query.value='';findPlaces();query.focus()};
+query.onkeydown=e=>{
+  if(e.isComposing||e.keyCode===229)return;
+  if(e.key==='Escape'&&query.value){
+    e.preventDefault();$('place-clear').onclick();
+  }else if(e.key==='ArrowDown'||e.key==='Enter'){
+    const first=$('ranks').querySelector('button');
+    if(first){
+      e.preventDefault();
+      first.focus();
+      if(e.key==='Enter'&&searching&&list.length===1)first.click();
+    }
+  }
+};
 function showList(){
   error.hidden=true;
   needPoints=false;
@@ -269,20 +392,25 @@ function showList(){
   $('up').hidden=!active&&!cityMode;
   $('drill').hidden=active!=='CN'||cn();
   $('cities').hidden=cityMode||isPast()||!locationCount(scope);
-  list=cityMode?regroup(scope,true):order;
-  if(isPast()&&cityMode)list=[];
+  browse=cityMode?(isPast()?[]:regroup(scope,true)):order;
+  index=null;
+  pinned=null;
   let msg=active?fmt(n)+' 次浏览':'按浏览次数排序';
   if(cityMode&&!isPast()&&!blank){
     const known=locationCount(scope);
     msg=known?(active?msg+' · ':'')+'来自 '+fmt(known)+' 个城市':'暂时没有可用的城市信息';
-    if(known&&!points){needPoints=true;loadPoints()}
-    if(list.some(x=>x.point))msg+='，点击定位图标可查看城市位置';
+    if(browse.some(x=>x.point))msg+='，点击定位图标可查看城市位置';
   }
   if(isPast())msg=active?msg+' · 历史记录没有城市信息':(cn()?'历史记录未细分内地省份':'历史记录仅按国家和地区汇总');
   if(blank)msg=isPast()&&cn()?'历史记录没有划分到这个省份。':'这里还没有记录到访问。';
-  $('rank-info').textContent=msg;
+  summary=msg;
+  const includeProvinces=active==='CN'&&!cn()&&!isPast();
+  $('place-search').hidden=blank||cityMode&&!includeProvinces&&!browse.some(x=>x.raw);
+  query.placeholder=includeProvinces?'搜索省份或城市':cityMode?'搜索城市':cn()?(isPast()?'搜索省级地区':'搜索省份或城市'):
+    (isPast()?'搜索国家或地区':'搜索国家、省份或城市');
+  query.setAttribute('aria-label',query.placeholder);
   $('map-hint').textContent=active?valueText(active):(cityMode?'圆点表示城市中心位置':isPast()?'点选地区，查看次数':'点选地区，查看城市分布');
-  markers(list);showRows();
+  showMatches();
 }
 // Titles and links are generated from the published catalogue, never from
 // arbitrary request paths. Daily buckets are aligned to midnight in Beijing.
@@ -362,7 +490,7 @@ async function reconcile(){
     if(!isPast()){showDetails(fresh);if(geo)show()}
   }catch{} // Keep the last valid snapshot if a background update fails.
 }
-async function load(){
+async function load(region=''){
   const seq=++rev;
   showDetails(isPast()?null:cache.live);
   $('coverage').textContent='正在加载访问数据…';
@@ -370,7 +498,9 @@ async function load(){
   atlas.classList.toggle('china',cn());
   $('world-mode').setAttribute('aria-pressed',String(!cn()));
   $('china-mode').setAttribute('aria-pressed',String(cn()));
-  active='';cityMode=false;visible=10;tipText('');zoom=1;geo=null;
+  resetSearch();needPoints=false;$('place-search').hidden=true;
+  active=region;cityMode=!!region;visible=10;tipText('');zoom=1;geo=null;
+  $('rank-title').textContent=cn()?'省份和地区':'国家和地区';
   land.replaceChildren();$('ranks').replaceChildren();$('rank-info').textContent='';
   for(const id of ['up','drill','cities','more'])$(id).hidden=true;
   try{
@@ -390,10 +520,10 @@ async function load(){
 }
 $('world-mode').onclick=()=>{area='world';load()};
 $('china-mode').onclick=$('drill').onclick=()=>{area='china';load()};
-$('up').onclick=()=>{active='';cityMode=false;visible=10;scale(1);drawMap();showList()};
-$('cities').onclick=()=>{cityMode=true;visible=10;drawMap();showList()};
+$('up').onclick=()=>{resetSearch();active='';cityMode=false;visible=10;scale(1);drawMap();showList()};
+$('cities').onclick=()=>{resetSearch();cityMode=true;visible=10;drawMap();showList()};
 $('more').onclick=()=>{visible+=20;showRows()};
-$('period').onchange=load;
+$('period').onchange=()=>load();
 $('retry').onclick=()=>{
   if(geo&&needPoints)showList();
   else load();
@@ -402,7 +532,7 @@ atlas.querySelectorAll('.scale i').forEach((e,i)=>e.style.backgroundColor=colors
 if(window.ResizeObserver)new window.ResizeObserver(()=>{
   if(!geo)return;
   drawLabels();
-  if(cityMode)markers(list);
+  if(showingCities())markers(list);
 }).observe(land);
 const total=document.querySelector('[data-count="total"]');
 if(total){

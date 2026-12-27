@@ -6,6 +6,8 @@
   const dark = () => root.dataset.mode ? root.dataset.mode === 'dark' : system.matches;
   function themeLabel() {
     const label = dark() ? '切换为浅色' : '切换为深色';
+    const chrome = $('meta[name="theme-color"]');
+    if(chrome) chrome.content = dark()?'#131417':'#f4f5f8';
     $('#mode').title = label;
     $('#mode').setAttribute('aria-label',label);
   }
@@ -296,6 +298,7 @@
     viewport?.removeEventListener('scroll',fitSearch);
   });
   dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
     const r=dialog.getBoundingClientRect();
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) dialog.close();
   });
@@ -318,6 +321,7 @@
     }
   });
 
+  /* @article-start */
   // Top reading progress bar. End at the last paragraph, before reactions and replies.
   const reading = $('article.reading[data-progress]');
   if (reading) {
@@ -613,6 +617,7 @@
     });
   }
 
+  /* @article-end */
   // One-click copy helper (used on /friends/ for blog exchange card).
   for (const btn of document.querySelectorAll('[data-copy-text]')) {
     btn.addEventListener('click', async () => {

@@ -675,3 +675,30 @@ html{scrollbar-gutter:stable}
  .sj-clap.is-pop{animation:none!important}
  ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none!important}
 }
+
+/* Keep controls easy to tap and give keyboard focus to the whole linked card. */
+.sj-load-retry{color:var(--accent);font-size:14px;margin-left:10px}
+.feature:has(.feature-title:focus-visible){outline:2px solid var(--accent);outline-offset:4px}
+@supports selector(:has(a)){.feature-title:focus-visible{outline:none}}
+.feature .tag{background:color-mix(in srgb,var(--accent) 11%,var(--card));color:var(--accent)}
+[data-kind="互动"] .tag{color:light-dark(#753da5,#d6b1ff);background:light-dark(#f2eafe,#352a48)}
+[data-kind="工具"] .tag{color:light-dark(#13614c,#89e0c0);background:light-dark(#dff5ed,#183e36)}
+#search:has(input:focus-visible){border-color:var(--accent)}
+@media(pointer:coarse){
+ .feature:active,.classic:active,.entry:active,.profile nav a:active{background-color:var(--tint)}
+ .profile button:active,.filters button:active,.comment-link:active{color:var(--accent)}
+ .sj-box textarea,.sj-box input,#subject,#archive-kind{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;transition-duration:0s!important}
+}
+@media print{
+ :root:not([data-mode]),:root[data-mode]{color-scheme:light;--paper:white;--card:white;--ink:#111;--soft:#444;--line:#bbb;--tint:#eee;--accent:#203469}
+ #search,.sj-lightbox,#manual-url{display:none!important}
+ body,.layout,.center,.reading{display:block;margin:0;padding:0;width:100%;max-width:none;box-shadow:none}
+ .profile,.skip,#comments,.sj-clap-wrap,.reading-actions,.post-nav,.read-bar,.sj-reader,.sj-back-top,.reading .return,.save-toast,.page-views,footer,.filters,.nav-more,#archive-tools,#only-saved,.save-item{display:none!important}
+ .reading h1,.prose h2,.prose h3{break-after:avoid;margin-top:0}
+ .prose{font-size:12pt;line-height:1.8;margin:12pt 0}
+ .prose img,figure img{max-height:86vh;object-fit:contain;break-inside:avoid}
+ .archive-row,.feature,tr,figure{break-inside:avoid}
+}

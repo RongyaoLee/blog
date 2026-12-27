@@ -53,7 +53,8 @@ class Element extends EventTarget {
     for(const node of nodes)p.insertBefore(node,next);
   }
   replaceWith(node) { this.after(node); this.remove(); }
-  scrollIntoView() {}
+  scrollIntoView(options) { this.scrolled=options; }
+  select() { this.selected=true; }
   focus() { this.dispatchEvent(new Event('focus')); }
   click() { if (!this.disabled) this.onclick?.(); }
   getContext() {
@@ -67,14 +68,20 @@ function portrait(button) {
   return JSON.stringify([face.src, face.style, face.draws, face.children.map(c => [c.src,c.style])]);
 }
 const primary = 'https://shuijing.win', secondary = 'https://shuijing-comments-edge.pages.dev';
-function page(topic, hasBackup = false, local = new Map()) {
+function page(topic, hasBackup = false, local = new Map(), {url=primary,observe=false,clipboard}={}) {
   const window = new EventTarget(), document = new EventTarget();
-  window.location = new URL(primary);
+  window.location = new URL(url);
+  if(observe)window.IntersectionObserver=class {
+    constructor(callback){window.appear=()=>callback([{isIntersecting:true}]);}
+    observe(){}
+    disconnect(){window.disconnected=true;}
+  };
   const localStorage = {
     getItem:key=>local.get(key)??null, setItem:(key,value)=>local.set(key,String(value)),
     removeItem:key=>local.delete(key)
   };
   const area = new Element(), form = new Element(), message = new Element();
+  message.maxLength=1000;
   const shuffle = new Element(), send = new Element(), more = new Element();
   const notice = new Element(), result = new Element(), list = new Element();
   const gallery = new Element(), browse = new Element(), styles = new Element();
@@ -129,7 +136,7 @@ function page(topic, hasBackup = false, local = new Map()) {
   let random = 100;
   const crypto = { getRandomValues(a) { a[0] = random += 42; return a; } };
   vm.runInNewContext(source, {window,document,location:window.location,URL,AbortController,Event,FormData,fetch,crypto,
-    sessionStorage:storage,localStorage,
+    sessionStorage:storage,localStorage,navigator:{clipboard},IntersectionObserver:window.IntersectionObserver,
     setTimeout(fn,delay) { fn.delay=delay; timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
   }, {filename:'comments.js'});
   assert.equal(form.hidden,false);
@@ -141,7 +148,7 @@ function page(topic, hasBackup = false, local = new Map()) {
   verifyRoutes();
   assert.match(notice.textContent,/读取|加载/);
   const submit = () => form.dispatchEvent(new Event('submit',{cancelable:true}));
-  return {window,form,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes,
+  return {window,area,form,message,shuffle,browse,gallery,styles,send,more,notice,result,list,calls,submit,timers,verifyRoutes,
     login,panel,undo,identity,tip,composer};
 }
 async function check(topic,offline) {
@@ -575,6 +582,93 @@ async function checkPagination() {
   assert.match(contents(hidden.list),/原评论已不可见/);
   console.log('PASS threads: newest-first pages, ancestors, chronological siblings, deduplication, removed parents');
 }
+async function checkLinks() {
+  const entry=(id,reply)=>({id,nickname:'读者'+id,message:'内容'+id,avatar:1,created:Date.now(),reply});
+  const base=primary+'/tools/quicktype/', topic='notes/tool-quicktype';
+  const change=(p,hash)=>{p.window.location.hash=hash;p.window.dispatchEvent(new Event('hashchange'))};
+  const clipboard={writeText:async value=>{clipboard.text=value}};
+  const p=page(topic,false,new Map(),{observe:true,clipboard,url:base+'?utm_source=a#comment-14'});
+  assert.ok(p.window.disconnected,'an anchor should bypass lazy loading');
+  p.calls[0].reply({items:[entry(61),entry(59)],more:true});
+  await tick();
+  p.window.appear();
+  assert.equal(p.calls.length,2);
+  assert.equal(p.calls[1].url.searchParams.get('before'),'15');
+  const root=entry(1), parent=entry(6,root), target=entry(14,parent);
+  p.calls[1].reply({items:[target,entry(12)],parents:[parent,root],more:true});
+  await tick();
+  const row=under(p,14,6);
+  under(p,6,1);
+  assert.ok(row.scrolled);
+  assert.match(row.className,/sj-linked/);
+  assert.doesNotMatch(contents(p.list),/内容12/);
+  const link=findClass(row,'sj-permalink');
+  assert.equal(link.href,base+'#comment-14');
+  link.click();
+  await tick();
+  assert.equal(clipboard.text,link.href);
+  assert.equal(contents(link),'已复制');
+  fireTimer(p,1800);
+  assert.equal(contents(link),'');
+  assert.equal(p.calls.length,2);
+  p.more.click();
+  assert.equal(p.calls[2].url.searchParams.get('before'),'59');
+  p.calls[2].reply({items:[entry(33),target,entry(12),parent,root],more:false});
+  await tick();
+  assert.deepEqual(rowsIn(p.list).map(row=>row.id),[61,59,33,12,1,6,14].map(id=>'comment-'+id));
+  change(p,'#comment-33');
+  assert.doesNotMatch(row.className,/sj-linked/);
+  assert.ok(rowFor(p,33).scrolled);
+  change(p,'#comment-15');
+  assert.match(contents(findClass(p.area,'sj-link-notice')),/没找到/);
+  change(p,'#comments');
+  assert.equal(contents(findClass(p.area,'sj-link-notice')),'');
+  assert.equal(p.calls.length,3);
+  p.verifyRoutes();
+  console.log('PASS comment links: lazy wake, direct cursor, ancestry, no query leak, pagination order and hash changes');
+}
+async function checkLinkErrors() {
+  const url=primary+'/#comment-12', topic='notes/links';
+  const item=id=>({id,nickname:'读者',message:'内容'+id,avatar:1,created:Date.now()});
+  const p=page(topic,false,new Map(),{url});
+  p.calls[0].reply({items:[item(31)],more:true});
+  await tick();
+  p.calls[1].reject(new TypeError('offline'));
+  await tick();
+  assert.equal(p.calls.length,2);
+  findClass(p.area,'sj-retry-link').click();
+  p.calls[2].reply({items:[item(11)],more:true});
+  await tick();
+  assert.match(contents(findClass(p.area,'sj-link-notice')),/没找到/);
+  assert.equal(rowsIn(p.list).length,1,'Do not highlight a neighbor when the comment was deleted');
+  const goto=id=>{p.window.location.hash='#comment-'+id;p.window.dispatchEvent(new Event('hashchange'))};
+  for(const id of ['-1','0','01','12?x','9007199254740991','&before=1'])goto(id);
+  assert.equal(p.calls.length,3);
+  goto(5);
+  goto(4);
+  assert.equal(p.calls[3].options.signal.aborted,true);
+  p.form.dispatchEvent(new Event('focusin'));
+  assert.equal(p.calls[4].options.signal.aborted,true);
+  goto(31);
+  const row=rowFor(p,31);
+  findClass(row,'sj-permalink').click();
+  await tick();
+  const manual=findClass(row,'sj-manual-link');
+  assert.ok(manual.selected&&manual.readOnly);
+  assert.equal(manual.value,primary+'/#comment-31');
+  assert.equal(p.calls.length,5);
+  const count=findClass(p.form,'sj-length');
+  assert.ok(count.hidden);
+  p.message.value='好🍵';
+  p.message.dispatchEvent(new Event('input'));
+  assert.equal(count.textContent,'3 / 1000');
+  p.submit();
+  p.calls[5].reply({item:{...item(32),message:p.message.value}});
+  await tick();
+  assert.ok(count.hidden);
+  p.verifyRoutes();
+  console.log('PASS comment links: deleted target, invalid URLs, stale reads, retries, editor priority, manual copy and length');
+}
 const key='sj:github:v1', oldKey='sj:owner:v1', token='ab'.repeat(32), challenge='cd'.repeat(32);
 function request(p,action) {
   const param = ['delete','restore'].includes(action) ? 'moderate' : 'github';
@@ -813,6 +907,8 @@ async function checkGitHub() {
   await checkReadErrors();
   await checkReplies();
   await checkPagination();
+  await checkLinks();
+  await checkLinkErrors();
   await checkOwner();
   await checkGitHub();
   await checkBrowserMarks();

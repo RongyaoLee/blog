@@ -8,9 +8,17 @@
 .atlas-top strong{font-size:clamp(28px,4vw,36px);line-height:1.2;letter-spacing:-.03em;margin-right:4px}
 #scope-unit,.atlas-summary,.map-base,.atlas-note,.rank-card p{color:var(--soft);font-size:13px}
 .atlas-summary{margin:8px 0 18px;min-height:22px}
-.map-tabs{background:var(--tint);padding:3px;border-radius:11px;gap:0}
-.map-tabs button{font-weight:550;font-size:14px;border-radius:8px;min-height:33px;padding:0 17px;color:var(--soft)}
-.map-tabs button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 4px #0002;color:var(--ink)}
+.map-tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--tint);padding:3px;border-radius:11px;gap:0;position:relative}
+.map-tabs::before{content:"";position:absolute;inset:3px 50% 3px 3px;border-radius:8px;background:var(--card);box-shadow:0 1px 4px #0002}
+.atlas.china .map-tabs::before{transform:translateX(100%)}
+.map-tabs button{position:relative;font-weight:550;font-size:14px;white-space:nowrap;border-radius:8px;min-height:33px;padding:0 17px;color:var(--soft)}
+.map-tabs button[aria-pressed=true]{color:var(--ink)}
+@media(prefers-reduced-motion:no-preference){
+ .map-tabs::before{transition:transform .22s cubic-bezier(.2,.78,.22,1)}
+}
+@media(forced-colors:active){
+ .map-tabs button[aria-pressed=true]{outline:2px solid Highlight;outline-offset:-3px}
+}
 .map-wrap{position:relative;isolation:isolate;background:var(--sea);border-radius:13px;overflow:hidden}
 #map-stage{aspect-ratio:2/1;position:relative;overflow:hidden}
 .atlas.china #map-stage{aspect-ratio:1.54}
@@ -34,11 +42,22 @@
 .rank-top button,.atlas-error button,#more{font-size:13px;color:var(--accent);min-height:34px}
 .rank-top button+button:not([hidden]){margin-left:6px}
 .rank-card p{margin:3px 0 12px}
+#place-search{display:flex;align-items:center;gap:9px;padding-left:12px;background:var(--sea);border-radius:11px;color:var(--soft);margin:12px 0 9px}
+#place-search:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+#place-query{flex:1;min-width:0;min-height:42px;background:none;color:var(--ink);font:inherit;font-size:14px;border:0;outline:none;appearance:none;padding:0 8px 0 0}
+#place-query::placeholder{color:var(--soft);opacity:1}
+#place-query::-webkit-search-cancel-button{display:none}
+#place-clear{min-width:42px;min-height:42px;font-size:21px;line-height:1;border-radius:10px}
+#place-clear:focus-visible,.map-tools button:focus-visible{outline-offset:-3px}
+#place-clear:hover{color:var(--accent)}
 #ranks{margin:8px 0 0;list-style:none;padding:0}
 #ranks li{border-top:1px solid var(--line)}
 #ranks li:first-child{border-top:0}
 #ranks .place{width:100%;display:grid;align-items:center;grid-template-columns:20px minmax(0,1fr) minmax(60px,34%) minmax(50px,auto) 14px;text-align:left;font-size:14px;gap:12px;min-height:46px;padding:7px 0}
 #ranks button:hover,.rank-top button:hover,.atlas-note a:hover{color:var(--accent)}
+#ranks .place[aria-current=true]{color:var(--accent)}
+#ranks.matches .place{grid-template-columns:minmax(0,1fr) auto 16px}
+#ranks.matches .place small{display:block;margin:1px 0 0}
 .place small,.place em,.place .chev{color:var(--soft);font-size:12px;font-style:normal}
 .place b{text-align:right;font-weight:550}.place .chev{font-size:17px}
 .place .pname{overflow-wrap:anywhere}.place small{margin-left:8px;font-size:12px}
@@ -49,6 +68,8 @@
 .atlas-note a{text-decoration:underline;text-underline-offset:3px}
 .atlas-error{font-size:13px;color:var(--soft)}.atlas-error button{margin-left:12px}
 @media(max-width:600px){
+ #place-query{font-size:16px}
+ #place-query::placeholder{font-size:14px}
  .map-card{padding-bottom:14px}.map-tabs button{padding:0 13px;min-height:40px}
  .atlas-summary,.rank-card p{font-size:12px}
  .map-wrap{margin:0 -9px}#map-stage{aspect-ratio:1.65}.atlas.china #map-stage{aspect-ratio:1.13}

@@ -32,12 +32,17 @@
     </div>
     <div class="atlas-error" hidden role="status"><span></span><button id="retry">重试</button></div>
   </div>
-  <section class="rank-card">
+  <section class="rank-card" aria-labelledby="rank-title">
     <div class="rank-top">
-      <h2 id="rank-title">国家和地区</h2>
+      <h2 id="rank-title" tabindex="-1">国家和地区</h2>
       <button id="up" hidden>返回全部</button>
       <button id="drill" hidden>查看中国地图</button>
       <button id="cities" hidden>按城市查看</button>
+    </div>
+    <div id="place-search" role="search" aria-label="查找访问地区" hidden>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="place-query" aria-label="搜索访问地区" aria-controls="ranks" type="search" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" maxlength="80" placeholder="搜索国家、地区或城市">
+      <button id="place-clear" type="button" aria-label="清除地名" hidden>×</button>
     </div>
     <p id="rank-info" aria-live="polite"></p>
     <ol id="ranks"></ol>

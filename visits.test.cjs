@@ -18,6 +18,8 @@ class El extends EventTarget{
   querySelectorAll(k){return this.children.flatMap(x=>[...((x.tag===k||'.'+x.attrs.class===k)?[x]:[]),...x.querySelectorAll(k)])}
   querySelector(k){return this.querySelectorAll(k)[0]}
   scrollIntoView(){}
+  focus(){document.activeElement=this}
+  click(){this.onclick()}
 }
 const ids=Object.fromEntries([...source('visits.html').matchAll(/id="([^"]+)"/g)].map(x=>[x[1],new El()]));
 ids.atlas.dataset=assets;
@@ -34,6 +36,10 @@ const fetch=async url=>{
 };
 const ctx={window,document,fetch,setTimeout,clearTimeout,AbortController};
 const tick=()=>new Promise(r=>setImmediate(r));
+const place=ids['place-query'],search=value=>{place.value=value;place.oninput({})};
+const matches=()=>ids.ranks.children.map(li=>li.children[0].children[0].textContent);
+const first=()=>ids.ranks.children[0].children[0];
+const key=k=>place.onkeydown({key:k,preventDefault(){}});
 // Control the order of network completions and the separate footer counter.
 function slowMap(initial=''){
   const pending={},calls=[],counter=new El();
@@ -59,7 +65,7 @@ function slowMap(initial=''){
   vm.runInNewContext(source('visits.js'),{...ctx,document:{...document,querySelector:()=>counter},fetch,MutationObserver});
   return {finish,calls,visit(n){counter.textContent=String(n);notify()}};
 }
-async function delays(){
+async function staleSearch(){
  const stats=n=>({total:n,regions:[{country:'CN',region:'SD',city:'Jinan',count:n}],...recent});
  const {calls,finish,visit}=slowMap();
  visit(10);
@@ -70,6 +76,25 @@ async function delays(){
  await finish(assets.world);
  assert.equal(ids.land.querySelectorAll('path').length,34);
  assert.equal(ids['scope-total'].textContent,'10');
+ search('山东省');
+ assert.deepEqual(matches(),['山东']);
+ search('ji nan');
+ assert.deepEqual(matches(),['济南']);
+ search('找不到的城市');
+ await finish(assets.points);
+ assert.equal(ids.land.querySelectorAll('circle').length,0,'late points must not overwrite search');
+ key('Escape');
+ assert.equal(place.value,'');
+ assert.equal(document.activeElement,place);
+ assert.deepEqual(calls,[api,assets.world,assets.china,assets.points]);
+}
+async function delays(){
+ const stats=n=>({total:n,regions:[{country:'CN',region:'SD',city:'Jinan',count:n}],...recent});
+ const {calls,finish}=slowMap();
+ ids['china-mode'].onclick();
+ await finish(api,stats(10));
+ await finish(assets.china);
+ await finish(assets.world);
  assert.deepEqual(calls,[api,assets.world,assets.china]);
  ids.period.value='past';await ids.period.onchange();
  ids.land.querySelector('path').dispatchEvent(new Event('click'));
@@ -142,6 +167,22 @@ async function delays(){
  assert.deepEqual(popular(),[['../notes/physics/','1 次']]);
  assert.equal(ids['scope-total'].textContent,'12');
  assert.equal(ids.land.querySelectorAll('path').length,246);
+ search('United States');
+ assert.deepEqual(matches(),['美国']);
+ key('ArrowDown');
+ assert.equal(document.activeElement,first());
+ place.value='未提交';place.oninput({isComposing:true});
+ assert.deepEqual(matches(),['美国']);
+ place.oncompositionend();
+ assert.equal(ids.ranks.children.length,0);
+ search('CN');
+ assert.equal(matches()[0],'中国');
+ search('shān dōng');
+ assert.deepEqual(matches(),['山东']);
+ search('山东省');
+ assert.deepEqual(matches(),['山东']);
+ assert.equal(first().children[1].textContent,'6 次');
+ assert.deepEqual(requests,[api,assets.world],'region searches require no extra data');
  await ids['china-mode'].onclick();await tick();
  assert.equal(ids['scope-total'].textContent,'7');
  assert.equal(ids.land.querySelectorAll('path').length,34);
@@ -163,6 +204,40 @@ async function delays(){
  ids.more.onclick();assert.ok(ids.ranks.children.length>10);
  assert.ok(ids.cities.hidden);
  ids.period.value='live';await ids.period.onchange();assert.equal(ids['scope-total'].textContent,'12');
+ search('山 东');
+ key('Enter');await tick();
+ assert.equal(ids['rank-title'].textContent,'山东');
+ assert.equal(ids['scope-total'].textContent,'7');
+ assert.equal(place.value,'');
+ search('台北');
+ assert.equal(ids.ranks.children.length,0,'scoped search stays inside the chosen province');
+ ids.up.onclick();
+ assert.equal(place.value,'');
+ await ids['world-mode'].onclick();await tick();
+ search('山东省济南市');
+ assert.deepEqual(matches(),['济南']);
+ assert.equal(first().children[1].textContent,'4 次');
+ key('Enter');
+ assert.equal(first().attrs['aria-current'],'true');
+ assert.equal(ids.tip.textContent,'济南 · 4 次');
+ ids.in.onclick();
+ assert.equal(ids.land.querySelector('circle').attrs.class,'on');
+ first().onpointerleave();
+ assert.equal(ids.tip.textContent,'济南 · 4 次');
+ key('Escape');
+ assert.equal(ids.land.querySelectorAll('circle').length,0);
+ assert.equal(ids.out.disabled,true);
+ assert.equal(ids.ranks.children.length,3);
+ search('NEW YORK');
+ assert.deepEqual(matches(),['纽约']);
+ ids.period.value='past';await ids.period.onchange();
+ assert.equal(place.value,'');
+ search('济南');
+ assert.equal(ids.ranks.children.length,0);
+ search('美国');
+ assert.equal(first().children[1].textContent,'318 次');
+ ids.period.value='live';await ids.period.onchange();
+ assert.equal(requests.filter(url=>url===api).length,1);
  // Two different states share a city name. Unidentified cities, conversely,
  // belong to a single country row in world mode and separate province rows in China.
  const rows=items=>items.map(([country,region,city,count])=>({country,region,city,count}));
@@ -178,6 +253,10 @@ async function delays(){
  });
  assert.deepEqual(ranked().sort(),[['Springfield（IL）','2'],['Springfield（MA）','5'],['城市未识别','5']]);
  assert.match(ids['rank-info'].textContent,/来自 2 个城市/);
+ search('Springfield');
+ assert.deepEqual(matches().sort(),['Springfield（IL）','Springfield（MA）']);
+ assert.equal(ids.ranks.querySelector('button'),undefined);
+ assert.match(first().children[0].children[0].textContent,/暂无坐标/);
  await ids['china-mode'].onclick();await tick();
  ids.cities.onclick();
  assert.equal(ranked().length,2);
@@ -187,6 +266,9 @@ async function delays(){
  assert.match(ids.coverage.textContent,/4 个城市/);
  assert.ok(ranked().some(([name])=>name==='朝阳（北京）'));
  assert.ok(ranked().some(([name])=>name==='朝阳（辽宁）'));
+ search('辽宁朝阳');
+ assert.deepEqual(matches(),['朝阳（辽宁）']);
+ ids['place-clear'].onclick();
  const dots=()=>ids.land.querySelectorAll('circle');
  assert.equal(dots().length,1);
  assert.ok(+dots()[0].attrs.r*310/1200>=4.5);
@@ -195,7 +277,8 @@ async function delays(){
  ids.in.onclick();ids.in.onclick();ids.in.onclick();
  assert.equal(dots().length,2);
  assert.equal(requests.filter(url=>url===assets.points).length,1);
- await delays();
+ await staleSearch();await delays();
+ console.log('PASS local place search, keyboard, province drilldown, city pinning and history scope');
  console.log('PASS visit requests: pending deduplication, lazy coordinates, retry, stale counter, period switching');
  console.log('PASS visit maps: world, China, regions, cities, markers, unknowns, history, pagination');
 })().catch(e=>{console.error(e);process.exitCode=1});
