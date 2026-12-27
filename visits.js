@@ -108,7 +108,9 @@ function regroup(rows,byCity){
     g.count+=r.count;
     if(r.city && byCity && points){
       const key=cn()?c:country(r)+':'+c;
-      if(Object.hasOwn(points[area],key))g.point=points[area][key];
+      const regional=country(r)+':'+subdivision(r)+':'+c;
+      if(!cn()&&Object.hasOwn(points.world,regional))g.point=points.world[regional];
+      else if(Object.hasOwn(points[area],key))g.point=points[area][key];
     }
   }
   for(const same of names.values())if(same.length>1){

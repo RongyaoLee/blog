@@ -12,6 +12,7 @@
 
 - 主要点位来自 [Natural Earth 1:10m Populated Places](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_10m_populated_places_simple.geojson)，公有领域数据。
 - 东营、滨州、章丘的代表点来自 Vonng 的 [ADCODE](https://github.com/Vonng/adcode/tree/master/data/adcode)，原始资料来源见项目说明。按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用，已筛选、转换为图上坐标并缩短名称。
+- 九龙湾、蒙克斯科纳、康瑟尔布拉夫斯、卡柳梅特城、马纳萨斯、博阿努瓦、伊普斯威奇、斯特拉斯堡、沙尔内卡和法尔肯施泰因的补充地名资料来自 [GeoNames](https://www.geonames.org/)（[CC BY 署名说明](https://www.geonames.org/export/)）。地名转为中文，代表点按本站底图投影并四舍五入。斯特拉斯堡的地理位置另参考[联合国地名专家组](https://ungegn.un.org/dashboard/cities/details?crM49=250&id=1118)。部分重名城镇仅在省区代码匹配时标点。
 - 美国的 10 个补充点位来自 Kelvin S. do Prado 的 [U.S. Cities Database](https://github.com/kelvins/US-Cities-Database)，下附适用于该部分的许可声明。
 
 ```text

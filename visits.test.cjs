@@ -114,6 +114,21 @@ async function delays(){
 (async()=>{
  vm.runInNewContext(source('visit-cities.js'),ctx);
  assert.equal(window.sjCityName('CN','SD','Jinan'),'济南');
+ for(const [code,area,name] of [['HK','','Kowloon Bay'],['CN','HK','Kowloon Bay']]){
+   const label=window.sjCityName(code,area,name);
+   assert.equal(label,'九龙湾');
+   assert.ok(data[assets.points].china[label]&&data[assets.points].world['CN:'+label]);
+ }
+ for(const [code,name] of [['CA','Beauharnois'],['FR','Strasbourg'],['GB','Ipswich'],
+    ...['Moncks Corner','Council Bluffs','Calumet City','Manassas'].map(n=>['US',n])]){
+   const label=window.sjCityName(code,'',name);
+   assert.ok(data[assets.points].world[code+':'+label],name);
+ }
+ for(const [code,area,name] of [['DE','SN','Falkenstein'],['PT','15','Charneca']]){
+   const label=window.sjCityName(code,area,name);
+   assert.ok(data[assets.points].world[code+':'+area+':'+label]);
+   assert.ok(!data[assets.points].world[code+':'+label]);
+ }
  vm.runInNewContext(source('visits.js'),ctx);
  await tick();
  assert.ok(error.hidden);

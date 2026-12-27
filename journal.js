@@ -105,12 +105,12 @@
     else if(title.key.includes(phrase)) score += 8;
     return score;
   }
-  function marked(tag,f,words,excerpt=false){
+  function marked(tag,f,words,excerpt=false,focus=words){
     const el = document.createElement(tag);
     const {raw,key,at}=f;
     let lo=0,hi=raw.length;
     if(excerpt){
-      const first=Math.min(...words.map(w=>key.indexOf(w)).filter(i=>i>=0));
+      const first=Math.min(...focus.map(w=>key.indexOf(w)).filter(i=>i>=0));
       lo=Math.max(0,Math.min(raw.length-54,(at[first]||0)-12));
       hi=Math.min(raw.length,lo+54);
       if(lo && /[\uDC00-\uDFFF]/.test(raw[lo])) lo--;
@@ -122,7 +122,8 @@
     for(const w of words){
       let i=key.indexOf(w);
       while(i>=0 && at[i]<hi){
-        if(at[i+w.length]>lo) spans.push([at[i],at[i+w.length]]);
+        const end = at[i+w.length];
+        if(end>lo) spans.push([at[i],end-(raw[end-1]===' '?1:0)]);
         i=key.indexOf(w,i+w.length);
       }
     }
@@ -153,7 +154,7 @@
       if(words.length){
         const detail=words.filter(w=>!item.title.key.includes(w)&&!item.meta.key.includes(w));
         const context=detail.some(w=>item.body.key.includes(w)) ? item.body : item.summary;
-        if(context?.raw && context.key!==item.title.key) a.append(marked('span',context,words,true));
+        if(context?.raw && context.key!==item.title.key) a.append(marked('span',context,words,true,detail.length?detail:words));
       }
       return a;
     }));

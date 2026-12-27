@@ -34,7 +34,7 @@ hits.firstElementChild.click();
 window.journalData=[
   {title:'化学竞赛',cat:'唯我学社',url:'notes/chem/',text:'物理竞赛也考光学。'},
   {title:'物理竞赛',cat:'唯我学社',url:'notes/physics/',date:'2023-01-01',text:'**几何光学**含反射。![插图](/mp-media/a.webp)'},
-  {title:'ＱuickType',cat:'工具',url:'tools/quicktype/',text:'Windows 录入',summary:'快速打字'},
+  {title:'ＱuickType',cat:'工具',url:'tools/quicktype/',text:'QuickType '+'打字 '.repeat(34)+'Windows 录入',summary:'快速打字'},
   {title:'<script>仅作文本</script>',cat:'旧博客',url:'old/post/测试/',text:'旧文章'},
   {title:'外部',url:'https://invalid.example/'},
   {title:'无效',url:'../outside/'}
@@ -58,6 +58,7 @@ query.dispatchEvent(new Event('compositionend'));
 assert.equal(hits.firstElementChild.href,'../../tools/quicktype/');
 search('quickTYPE　ｗｉｎｄｏｗｓ');
 assert.equal(hits.firstElementChild.children[0].firstElementChild.textContent,'ＱuickType');
+assert.equal(hits.firstElementChild.children[2].children.find(x=>x.tag==='mark').textContent,'Windows');
 key('ArrowDown',query);assert.equal(focused,hits.firstElementChild);
 // Node's EventTarget does not bubble events from children.
 key('ArrowUp',hits);assert.equal(focused,query);
