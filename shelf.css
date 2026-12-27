@@ -45,6 +45,13 @@
 .archive-row .save-item[aria-pressed=true]{opacity:1}
 #archive-empty{text-align:center;color:var(--soft);font-size:15px;padding:48px 0 24px}
 #reset-archive{color:var(--accent);margin-top:8px;font-size:14px}
+#archive-suggest{display:block;margin:16px auto 0;padding:6px 14px;max-width:100%;border-radius:10px;background:var(--tint);color:var(--accent);font-size:14px;overflow-wrap:anywhere}
+#archive-suggest:not([hidden])+#reset-archive{color:var(--soft)}
+/* Reserve the final controls' boxes while the deferred script is in flight. */
+@media screen and (scripting:enabled){
+ #shelf #archive-tools[hidden]{display:grid!important;visibility:hidden}
+ #shelf .save-item[hidden],#shelf #only-saved[hidden]{display:inline-flex!important;visibility:hidden}
+}
 #old-entrance .oldline{padding-bottom:0}
 @media(hover:hover){.archive-row .save-item:hover{background:var(--tint);opacity:1}}
 @media(max-width:600px){

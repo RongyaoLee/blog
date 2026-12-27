@@ -11,7 +11,7 @@ const entries=[
   ['old/post/','新年祝词','旧博客','','2023-01-01']
 ];
 
-function fixture({article=false,store=new Map(),query='',disabled=false,denyCopy=false}={}){
+function fixture({article=false,store=new Map(),query='',disabled=false,denyCopy=false,state={index:9}}={}){
   let active,copied;
   function node(props={}){
     const attrs={},listeners={};
@@ -49,7 +49,7 @@ function fixture({article=false,store=new Map(),query='',disabled=false,denyCopy
     fields['#copy-url']=node({hidden:true});
   }else{
     for(const id of ['shelf','archive-query','archive-kind','only-saved','matches','archive-empty',
-                     'empty-reason','archive-footnote','old-entrance','reset-archive','archive-tools']){
+                     'empty-reason','archive-footnote','old-entrance','reset-archive','archive-tools','archive-suggest']){
       fields['#'+id]=node();
     }
     get('#archive-tools').hidden=true;
@@ -62,7 +62,7 @@ function fixture({article=false,store=new Map(),query='',disabled=false,denyCopy
   }
   const document={querySelector:get,querySelectorAll:k=>({'[data-year]':groups,'[data-save]':buttons}[k]||[])};
   const location={href:(article?url:'https://example.org/archive/')+query};
-  const history={state:{index:9},replaceState(state,_,next){this.state=state;location.href=String(next)}};
+  const history={state,replaceState(state,_,next){this.state=state;location.href=String(next)}};
   const navigator={clipboard:{async writeText(s){if(denyCopy)throw Error('Unavailable');copied=s}}};
   function access(){if(disabled)throw Error('Blocked storage');return store}
   const localStorage={getItem:k=>access().get(k)??null,setItem:(k,v)=>access().set(k,v),removeItem:k=>access().delete(k)};
@@ -151,6 +151,69 @@ test('Blocked storage never shows a false success and archive search remains usa
   assert.equal(notice.hidden,false);
   assert.match(message(),/无法保存/);
   search('QUICKtype');check([0]);
+});
+
+test('Search survives reload, history and page cache without persisting queries in URLs or browser storage',()=>{
+  const page=fixture({query:'?ref=blog'});
+  const initial=page.location.href;
+  page.search('数学 化学');page.check([2]);
+  assert.equal(page.location.href,initial);
+  assert.equal(page.store.size,0);
+  const saved=page.history.state;
+  assert.equal(saved.index,9);
+  assert.equal(saved.sjArchiveQuery,'数学 化学');
+  const reopened=fixture({state:saved});
+  reopened.check([2]);
+  assert.equal(reopened.get('#archive-query').value,'数学 化学');
+  page.select('唯我学社');
+  assert.equal(page.history.state.sjArchiveQuery,'数学 化学');
+  assert.ok(!decodeURI(page.location.href).includes('数学'));
+  page.get('#reset-archive').onclick();
+  assert.equal('sjArchiveQuery' in page.history.state,false);
+  page.history.state=saved;
+  page.window.emit('popstate');page.check([2]);
+  page.history.state={index:4,sjArchiveQuery:'新年'};
+  page.window.emit('pageshow',{persisted:true});page.check([3]);
+  page.search('');page.check([0,1,2,3]);
+  assert.equal('sjArchiveQuery' in page.history.state,false);
+  page.history.replaceState=()=>{throw Error('blocked')};
+  page.search('随笔');page.check([1]);
+});
+
+test('During input method composition only completed terms enter history and filter results',()=>{
+  const {get,history,check,search}=fixture();
+  const input=get('#archive-query');
+  search('工具');check([0]);
+  input.oncompositionstart();
+  input.value='shu';input.oninput({isComposing:true});
+  input.value='数学';input.oninput();
+  check([0]);
+  assert.equal(history.state.sjArchiveQuery,'工具');
+  input.oncompositionend();check([2]);
+  assert.equal(history.state.sjArchiveQuery,'数学');
+});
+
+test('A year-free suggestion counts only matches within the current category and saved scope',()=>{
+  const page=fixture(),{get,buttons,check,search,select,history}=page;
+  const suggest=get('#archive-suggest');
+  search('２０２３年 数学 化学');check([]);
+  assert.equal(suggest.hidden,false);
+  assert.equal(suggest.textContent,'改查「数学 化学」 · 1 篇');
+  select('工具');check([]);assert.equal(suggest.hidden,true);
+  select('唯我学社');check([]);assert.equal(suggest.hidden,false);
+  get('#only-saved').onclick();check([]);assert.equal(suggest.hidden,true);
+  buttons[2].onclick();check([]);assert.equal(suggest.hidden,false);
+  suggest.onclick();check([2]);
+  assert.equal(history.state.sjArchiveQuery,'数学 化学');
+  assert.equal(get('#only-saved').getAttribute('aria-pressed'),'true');
+  assert.equal(get('#archive-kind').value,'唯我学社');
+  assert.equal(suggest.hidden,true);
+  search('2024年 数学');check([2]);assert.equal(suggest.hidden,true);
+  search('2023');check([]);assert.equal(suggest.hidden,true);
+  search('2023 不存在');check([]);assert.equal(suggest.hidden,true);
+  get('#reset-archive').onclick();
+  search('2021 2026');check([]);assert.equal(suggest.hidden,true);
+  search('2021 学');check([]);assert.match(suggest.textContent,/2 篇/);
 });
 
 test('Copy and manual fallback use only the canonical permalink',async()=>{

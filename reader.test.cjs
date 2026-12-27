@@ -11,8 +11,13 @@ class Element {
   hasAttribute(key){return key==='tabindex' && this.tabIndex!==undefined}
   get childElementCount(){return this.children.length}
   get firstElementChild(){return this.children[0]}
-  append(...children){this.children.push(...children)}
-  before(node){this.tools=node}
+  append(...children){this.children.push(...children);for(const child of children)child.parent=this}
+  before(node){this.tools=node;node.isConnected=true;node.prose=this}
+  remove(){
+    if(this.parent)this.parent.children.splice(this.parent.children.indexOf(this),1);
+    if(this.prose)this.prose.tools=undefined;
+    this.isConnected=false;
+  }
   focus(options){assert.ok(options.preventScroll); this.focused=true}
   addEventListener(name, fn){this.events[name]=fn}
   getBoundingClientRect(){return this.rect}
@@ -44,9 +49,11 @@ function open({parts=[], pictures=0, hash='', record=null, blocked=false, noArti
     prose.rect=box(top,h*blocks.length);
     blocks.forEach((el,i)=>{el.rect=box(top+h*i,h)});
   }
-  const controls=prose.tools?.children??[];
-  return {document, window, blocks, photos, controls, layout, read:()=>record,
-    button:controls.find(n=>n.tag==='button'),links:controls.find(n=>n.tag==='details')?.children[1].children};
+  return {document, window, blocks, photos, layout, read:()=>record,
+    get controls(){return prose.tools?.children??[]},
+    get button(){return this.controls.find(n=>n.tag==='button')},
+    get links(){return this.controls.find(n=>n.tag==='details')?.children[1].children},
+    change(value,key='sj-read:/notes/example/'){record=value;window.events.storage({key})}};
 }
 
 assert.equal(open({parts:['短文']}).controls.length,0);
@@ -66,6 +73,31 @@ page.document.hidden=true;
 page.document.events.visibilitychange();
 const record=page.read();
 assert.deepEqual(JSON.parse(record),{rev:'6-20',index:2,at:0.25,percent:50});
+page.window.events.pageshow({persisted:false});
+assert.equal(page.button,undefined);
+page.window.events.pageshow({persisted:true});
+assert.equal(page.button.textContent,'继续阅读 · 50%');
+assert.equal(page.window.jump,undefined);
+const firstButton=page.button;
+const other=JSON.stringify({...JSON.parse(record),index:3,at:.5,percent:78});
+page.change(other,'sj-read:/notes/other/');
+assert.equal(page.button.textContent,'继续阅读 · 50%');
+page.change(other);
+assert.equal(page.button,firstButton);
+assert.equal(page.button.textContent,'继续阅读 · 78%');
+assert.equal(page.window.jump,undefined);
+page.button.onclick();
+assert.equal(page.window.jump,-900+3*400+200-24);
+page.change(null,null);
+assert.equal(page.button,undefined);
+assert.equal(page.links.length,2);
+const noChapters=open({parts:['长文'.repeat(330)]});
+noChapters.layout(-800,2400);
+noChapters.window.events.pagehide();
+noChapters.window.events.pageshow({persisted:true});
+assert.equal(noChapters.button.textContent,'继续阅读 · 44%');
+noChapters.change(null);
+assert.equal(noChapters.controls.length,0);
 const revisit=open({parts,record});
 assert.equal(revisit.window.jump,undefined);
 assert.equal(revisit.button.textContent,'继续阅读 · 50%');
@@ -78,6 +110,15 @@ assert.equal(revisit.blocks[2].focused,true);
 revisit.layout(-1800);
 revisit.window.events.pagehide();
 assert.equal(revisit.read(),null);
+revisit.window.events.pageshow({persisted:true});
+assert.equal(revisit.button,undefined);
+for(const hash of ['#part-2','#fig-3','#comments','#comment-11']){
+  const linked=open({parts,record,hash});
+  linked.change(other);
+  linked.window.events.pageshow({persisted:true});
+  assert.equal(linked.button,undefined);
+  assert.equal(linked.window.jump,undefined);
+}
 for(const hash of ['#comments','#comment-702']){
   const deep=open({parts,record,hash});
   assert.equal(deep.button,undefined);

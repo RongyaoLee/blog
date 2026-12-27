@@ -5,7 +5,7 @@ const start=source.indexOf("  const filters=$('.filters');");
 const end=source.indexOf("  const dialog = $('#search')",start);
 assert.ok(start>=0 && end>start,'Missing filter module');
 
-function fixture(club,mode){
+function fixture(club,mode,initialKind=''){
   const animations=[];
   function element(dataset={}){
     const listeners={};
@@ -45,10 +45,14 @@ function fixture(club,mode){
       return animation;
     };
   });
-  const nodes={'.filters':club?null:filters,'#subject':club?subject:null,'#club-count':count,'.pieces':grid};
+  const browse=Object.assign(element(),{href:'./archive/'}),label=element();
+  const nodes={'.filters':club?null:filters,'#subject':club?subject:null,'#club-count':count,'.pieces':grid,
+    '.browse-all':club?null:browse,'.browse-all span':club?null:label};
   const $=selector=>nodes[selector]??null;
   const document={querySelector:$,querySelectorAll:selector=>['.feature','[data-subjects]'].includes(selector)?cards:[]};
-  const location={href:'https://example.org/weiwo/?ref=test&subject=数学#list'};
+  const home='https://example.org/blog/?ref=test&ref=two';
+  const location={href:club?'https://example.org/weiwo/?ref=test&subject=数学#list':
+    home+(initialKind?'&kind='+encodeURIComponent(initialKind):'')+'#list'};
   const history={state:{id:1},replaceState(state,_,url){this.state=state;location.href=String(url)}};
   vm.runInNewContext(source.slice(start,end),{$,reduced,document,window,URL,location,history});
   assert.equal(animations.length,0,'No motion on initial setup');
@@ -60,13 +64,38 @@ function fixture(club,mode){
   if(!club){
     assert.equal(filters.parentElement.hidden,false);
     assert.equal(filters.style['--slots'],'4');
-    check([0,1,2,3]);
-    for(const i of [1,1,2,3,3,1,0]){
-      const old=animations.slice(),same=buttons[i].getAttribute('aria-pressed')==='true';
-      filters.emit('click',buttons[i]);
+    function checkKind(i){
+      const kind=buttons[i].dataset.filter;
       check([[0,1,2,3],[0,2],[1],[3]][i]);
       assert.equal(filters.style['--slot'],String(i));
       assert.deepEqual(buttons.map(b=>b.attrs['aria-pressed']),buttons.map((_,j)=>String(j===i)));
+      assert.equal(browse.href,'https://example.org/blog/archive/'+(kind?'?kind='+encodeURIComponent(kind):''));
+      assert.equal(label.textContent,'查看全部'+(kind||'文章'));
+    }
+    if(initialKind){
+      checkKind(2);
+      location.href=home+'&kind=互动#list';
+      window.emit('pageshow');
+      checkKind(1);
+      location.href=home+'&kind=随笔#list';
+      window.emit('popstate');
+      checkKind(3);
+      location.href=home+'&kind=unknown#list';
+      window.emit('popstate');
+      checkKind(0);
+      assert.equal(animations.length,0,'Direct links and history restoration should not animate');
+      return;
+    }
+    checkKind(0);
+    for(const i of [1,1,2,3,3,1,0]){
+      const old=animations.slice(),same=buttons[i].getAttribute('aria-pressed')==='true';
+      filters.emit('click',buttons[i]);
+      checkKind(i);
+      const url=new URL(location.href);
+      assert.equal(url.searchParams.get('kind'),buttons[i].dataset.filter||null);
+      assert.deepEqual(url.searchParams.getAll('ref'),['test','two']);
+      assert.equal(url.hash,'#list');
+      assert.equal(history.state.id,1);
       if(mode!=='normal')continue;
       if(!old.length)assert.deepEqual(animations.map(a=>a.index),[2],'Only the second interactive card moved');
       if(same){
@@ -116,5 +145,8 @@ function fixture(club,mode){
   check([0,1,2,3]);
   assert.equal(animations.length,before,'Restoring from history should not replay motion');
 }
-for(const mode of ['unsupported','reduce','normal'])for(const club of [false,true])fixture(club,mode);
-console.log('PASS filter motion, cancellation, repeated selection, reduced motion, no WAAPI, subjects, URL and reset');
+for(const mode of ['unsupported','reduce','normal']){
+  for(const club of [false,true])fixture(club,mode);
+  fixture(false,mode,'工具');
+}
+console.log('PASS filter motion, cancellation, reduced motion, no WAAPI, subjects, history, archive links and reset');

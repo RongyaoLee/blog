@@ -54,14 +54,25 @@
   // after rotation, font changes, image resizing or a longer comment thread.
   const key = 'sj-read:' + location.pathname;
   const revision = blocks.length + '-' + length;
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
-  if (!location.hash && saved?.rev === revision && Number.isInteger(saved.index) &&
-      blocks[saved.index] && Number.isFinite(saved.at) && saved.at >= 0 && saved.at <= 1 &&
-      Number.isInteger(saved.percent) && saved.percent > 0 && saved.percent < 100) {
-    const resume = create('button', '继续阅读 · ' + saved.percent + '%');
-    resume.type = 'button';
-    resume.title = '回到这台设备上次读到的位置';
+  let resume;
+  function refreshResume() {
+    let saved;
+    try { saved = JSON.parse(localStorage.getItem(key)); } catch {}
+    if (location.hash || saved?.rev !== revision || !Number.isInteger(saved.index) ||
+        !blocks[saved.index] || !Number.isFinite(saved.at) || saved.at < 0 || saved.at > 1 ||
+        !Number.isInteger(saved.percent) || saved.percent <= 0 || saved.percent >= 100) {
+      resume?.remove();
+      resume = null;
+      if (!tools.childElementCount) tools.remove();
+      return;
+    }
+    if (!resume) {
+      resume = create('button');
+      resume.type = 'button';
+      resume.title = '回到这台设备上次读到的位置';
+      tools.append(resume);
+    }
+    resume.textContent = '继续阅读 · ' + saved.percent + '%';
     resume.onclick = () => {
       const block = blocks[saved.index];
       const box = block.getBoundingClientRect();
@@ -69,9 +80,14 @@
       block.focus({preventScroll:true});
       window.scrollBy({top:box.top + box.height * saved.at - 24, behavior:'instant'});
     };
-    tools.append(resume);
+    if (!tools.isConnected) prose.before(tools);
   }
   if (tools.childElementCount) prose.before(tools);
+  refreshResume();
+  // A tab restored from the back/forward cache retains its previous DOM.
+  // Refresh the control without taking focus or moving to the saved position.
+  window.addEventListener('pageshow', e => { if (e.persisted) refreshResume(); });
+  window.addEventListener('storage', e => { if (e.key === key || e.key === null) refreshResume(); });
 
   // No per-scroll layout reads or writes. A comment deep-link must not wipe a
   // bookmark, and simply opening the page again must not reset it to zero.

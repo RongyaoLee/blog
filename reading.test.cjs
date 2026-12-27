@@ -13,6 +13,8 @@ class El {
     if(this.parts['.sj-lb-scale'])this.parts['.sj-lb-scale'].buttons=this.buttons;
   }
   closest(){return null}
+  focus(options){assert.equal(options.preventScroll,true);this.focused=true}
+  scrollIntoView(options){this.scrolled=options}
   querySelector(sel){return this.parts[sel]||null}
   querySelectorAll(sel){assert.equal(sel,'button');return this.buttons}
   getBoundingClientRect(){return this.rect||{left:0,top:0,width:350,height:600}}
@@ -37,8 +39,9 @@ function check(prose) {
   }
   scroll(0);
   let fn;
+  const document={body,createElement:t=>new El(t),querySelectorAll:()=>images};
   vm.runInNewContext('// Top reading progress bar'+code,{
-    document:{body,createElement:t=>new El(t),querySelectorAll:()=>images},
+    document,
     window,root,$:()=>reading,reduced:{matches:true},requestAnimationFrame:cb=>{fn=cb;return 1}
   });
   const progress=body.children[0].children[0];
@@ -48,6 +51,15 @@ function check(prose) {
   }
   assert.equal(body.children[1].hidden,false);
   root.clientWidth=1100;window.emit('resize');fn();
+  assert.equal(body.children[1].hidden,true);
+  // No permanent overlap on a narrow screen. Only deliberate reverse scrolling
+  // exposes the control, and navigating to a fragment hides it again.
+  scroll(0);window.emit('pageshow');fn();
+  for(const [offset,hidden] of [[1300,true],[1270,true],[1230,false],[1227,false],[1280,true]]){
+    scroll(offset);window.emit('scroll');fn();
+    assert.equal(body.children[1].hidden,hidden,'scroll at '+offset);
+  }
+  scroll(1150);window.emit('hashchange');fn();
   assert.equal(body.children[1].hidden,true);
   images[0].emit('click');
   const lb=body.children.at(-1),p=s=>lb.parts['.sj-lb-'+s],stage=p('stage'),image=p('img');
@@ -74,5 +86,19 @@ function check(prose) {
   lb.emit('keydown',{key:'0'});assert.equal(fit.textContent,'100%');
   p('next').onclick();assert.equal(image.src,'photo-1');p('prev').onclick();assert.equal(image.src,'photo-0');
   p('close').onclick();assert.equal(lb.open,false);
+  assert.ok(images.every(img=>!img.focused&&!img.scrolled),'returning to the original image leaves the page still');
+  images[0].emit('click');
+  p('close').onclick();
+  assert.ok(!images[0].scrolled,'simply closing must not scroll');
+  images[0].emit('click');p('next').onclick();p('close').onclick();
+  assert.equal(images[1].focused,true);assert.equal(images[1].scrolled.block,'center');
+  images[0].rect={height:1300};
+  images[1].emit('click');p('prev').onclick();
+  document.activeElement={closest:()=>true};
+  p('close').onclick();assert.ok(!images[0].scrolled,'leave focused inputs alone');
+  document.activeElement=null;
+  images[1].emit('click');p('prev').onclick();p('close').onclick();
+  assert.equal(images[0].scrolled.block,'start');
+  assert.equal(images[0].scrolled.behavior,'instant');
 }
 check(true);check(false);console.log('PASS article and tool reading boundaries, gutter, zoom, pinch, drag, swipe, arrows and closing');

@@ -113,16 +113,36 @@
     }
     if(filters){
       const buttons=[...filters.querySelectorAll('button')];
+      const browse=$('.browse-all'), label=$('.browse-all span');
+      function setKind(url,kind){
+        if(kind) url.searchParams.set('kind',kind);
+        else url.searchParams.delete('kind');
+        return url;
+      }
+      function showKind(option,animate){
+        const kind=option.dataset.filter;
+        for(const button of buttons) button.setAttribute('aria-pressed',String(button===option));
+        filters.style.setProperty('--slot',buttons.indexOf(option));
+        updateCards(card=>!kind || card.dataset.kind===kind,animate);
+        if(browse) browse.href=setKind(new URL(browse.href,location.href),kind).href;
+        if(label) label.textContent='查看全部'+(kind||'文章');
+      }
+      function restoreKind(){
+        const kind=new URL(location.href).searchParams.get('kind');
+        showKind(buttons.find(b=>b.dataset.filter===kind)||buttons[0],false);
+      }
       filters.style.setProperty('--slots',buttons.length);
+      restoreKind();
       filters.parentElement.hidden=false;
       filters.addEventListener('click',e=>{
         const option=e.target.closest('[data-filter]');
         if(!option || option.getAttribute('aria-pressed')==='true') return;
-        for(const button of buttons) button.setAttribute('aria-pressed',String(button===option));
-        filters.style.setProperty('--slot',buttons.indexOf(option));
-        const kind=option.dataset.filter;
-        updateCards(card=>!kind || card.dataset.kind===kind);
+        showKind(option,true);
+        const url=setKind(new URL(location.href),option.dataset.filter);
+        try { history.replaceState(history.state,'',url) } catch {}
       });
+      window.addEventListener('pageshow',restoreKind);
+      window.addEventListener('popstate',restoreKind);
     }
     if(subject){
       const applySubject = animate => {
@@ -338,12 +358,74 @@
     back.setAttribute('aria-label', '回到顶部');
     back.title = '回到顶部';
     back.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14m-7 16V8m-6 6 6-6 6 6"/></svg>';
-    back.onclick = () => {
+    const toStart = () => {
       reading.querySelector('.return')?.focus({preventScroll:true});
       window.scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'});
     };
+    back.onclick = toStart;
+    // Reuse the article index on demand without covering the article as it scrolls.
+    const index = reading.querySelector('.sj-reader details');
+    let drawer, trigger, previousTop, travel=0;
+    if (index) {
+      trigger=document.createElement('button');
+      trigger.type='button';
+      trigger.className='sj-index-open';
+      trigger.hidden=true;
+      trigger.setAttribute('aria-haspopup','dialog');
+      trigger.setAttribute('aria-label','打开阅读目录');
+      trigger.innerHTML='<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 5h.5M7 5h10M3 10h.5M7 10h10M3 15h.5M7 15h10"/></svg>目录';
+      document.body.append(trigger);
+      trigger.onclick=()=>{
+        if(!drawer){
+          drawer=document.createElement('dialog');
+          drawer.className='sj-index-sheet sj-reader';
+          if(!drawer.showModal){
+            drawer=null;
+            index.open=true;
+            index.querySelector('summary').focus({preventScroll:true});
+            index.scrollIntoView({block:'start'});
+            return;
+          }
+          drawer.setAttribute('aria-labelledby','sj-index-heading');
+          drawer.innerHTML='<div class="sj-index-bar"><strong id="sj-index-heading"></strong><button type="button">回到顶部</button><button type="button" autofocus aria-label="关闭阅读目录">×</button></div>';
+          const list=index.querySelector('div').cloneNode(true);
+          drawer.querySelector('strong').textContent=list.classList.contains('sj-reader-images')?'插图索引':'文章目录';
+          const [topButton,closeButton]=drawer.querySelectorAll('button');
+          topButton.onclick=()=>{drawer.close();toStart()};
+          closeButton.onclick=()=>drawer.close();
+          list.onclick=e=>{
+            if(!e.target.closest('a')||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+            drawer.close();
+            resetTravel();
+          };
+          drawer.onclick=e=>{
+            if(e.target!==drawer)return;
+            const r=drawer.getBoundingClientRect();
+            if(e.clientY<r.top||e.clientX<r.left||e.clientX>r.right)drawer.close();
+          };
+          drawer.append(list);
+          document.body.append(drawer);
+        }
+        let active;
+        for(const link of drawer.querySelectorAll('a')){
+          link.removeAttribute('aria-current');
+          const section=document.getElementById(link.hash.slice(1));
+          if(section && section.getBoundingClientRect().top<=window.innerHeight*.28)active=link;
+        }
+        active?.setAttribute('aria-current','location');
+        drawer.showModal();
+        drawer.querySelector('div:last-child').scrollTop=0;
+        active?.scrollIntoView({block:'nearest'});
+      };
+    }
     document.body.prepend(bar);
     document.body.append(back);
+    // A fragment jump or history restoration is not a reverse scroll gesture.
+    function resetTravel(){
+      previousTop=undefined;
+      travel=0;
+      if(trigger) trigger.hidden=true;
+    }
     let raf = 0;
     const sync = () => {
       raf = 0;
@@ -354,13 +436,22 @@
       const ratio = range > 0 ? Math.max(0, Math.min(1, -rect.top / range)) : 0;
       bar.classList.toggle('active', ratio > .001);
       fill.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
-      // Only use the spare desktop gutter. Keep every pixel of narrow articles usable.
-      back.hidden = root.clientWidth - rect.right < 64 || -rect.top < window.innerHeight;
+      const delta=rect.top-(previousTop??rect.top);
+      previousTop=rect.top;
+      const compact=root.clientWidth-rect.right<64;
+      const inArticle=compact && -rect.top>window.innerHeight*.6 && end>window.innerHeight*.55;
+      // Ignore tiny scroll reversals. Only surface a compact control on the way back up.
+      if(!inArticle) travel=0;
+      else if(!drawer?.open) travel=Math.min(40,Math.max(0,travel+delta));
+      const visible=inArticle && (travel>=32 || (travel>12 && !(trigger||back).hidden));
+      if(trigger)trigger.hidden=!visible;
+      back.hidden=compact ? !!trigger || !visible : -rect.top<window.innerHeight;
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(sync); };
     window.addEventListener('scroll',queue,{passive:true});
     window.addEventListener('resize',queue,{passive:true});
-    window.addEventListener('pageshow',queue);
+    window.addEventListener('pageshow',()=>{resetTravel();queue()});
+    window.addEventListener('hashchange',()=>{resetTravel();queue()});
     reading.addEventListener('load',queue,true);
     if (window.ResizeObserver) {
       const observer = new ResizeObserver(queue);
@@ -397,7 +488,7 @@
       const status = part('status'), prev = part('prev'), next = part('next');
       const pointers = new Map();
       let index = 0, scale = 1, x = 0, y = 0, w = 0, h = 0, limit = 8;
-      let start, moved, multi, lastTap;
+      let start, moved, multi, lastTap, opener;
       const clamp = (p,bound) => Math.max(-bound,Math.min(bound,p));
       function paint() {
         x = clamp(x, Math.max(0,(w*scale-stage.clientWidth)/2));
@@ -456,7 +547,18 @@
       image.onerror = () => {status.textContent = '图片未能加载，请关闭后重试。'};
       if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
       else window.addEventListener('resize',resize);
-      lb.addEventListener('close',resetPointers);
+      lb.addEventListener('close',()=>{
+        // Close can fire after a second image has already opened.
+        if (lb.open) return;
+        resetPointers();
+        const target = zoomImgs[index];
+        if (target===opener || document.activeElement?.closest?.('input,textarea,select,[contenteditable],dialog[open]')) return;
+        target.focus({preventScroll:true});
+        target.scrollIntoView({
+          block:target.getBoundingClientRect().height>window.innerHeight*.9?'start':'center',
+          inline:'nearest',behavior:'instant'
+        });
+      });
       part('close').onclick = () => lb.close();
       prev.onclick = () => render(index-1);
       next.onclick = () => render(index+1);
@@ -533,7 +635,7 @@
         } else lastTap={p,time:e.timeStamp};
       }
       for (const event of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(event,end);
-      return i => { lb.showModal(); render(i); };
+      return i => { opener=zoomImgs[i]; lb.showModal(); render(i); };
     }
     zoomImgs.forEach((img,i) => {
       img.dataset.zoomable='';

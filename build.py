@@ -440,7 +440,7 @@ def feature(p,root='./'):
     kind=esc(p['cat'])
     subtitle=f'<span class="platform">{esc(p["platform"])}</span>' if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
     symbol=icon('download' if 'platform' in p else 'clock')
-    reply = f'<a class="comment-link" href="{root}{p["url"]}#comments">评论</a>' if api and ('content' in p or p['cat']=='工具') else ''
+    reply = f'<a class="comment-link" href="{root}{p["url"]}#comments" aria-label="评论《{esc(p["title"])}》">评论</a>' if api and ('content' in p or p['cat']=='工具') else ''
     count = f'<span data-reading="{esc(p["url"])}" hidden></span>' if p['cat']=='唯我学社' else ''
     if count:
         subtitle='<span class="read-length">'+subtitle+'</span>'
@@ -456,7 +456,7 @@ def classic(heading,path,date):
 
 home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{filters()}</div>
 <div class="pieces">{''.join(feature(p) for p in posts[:6])}</div>
-<a class="browse-all" href="./archive/">查看全部文章 {icon('right')}</a>
+<a class="browse-all" href="./archive/"><span>查看全部文章</span> {icon('right')}</a>
 </section><section class="classics"><div class="headline"><h2>旧博客精选</h2><a href="./old/">进入旧博客 {icon("out")}</a></div>
 <div class="classic-list">{''.join(classic(*item) for item in oldposts[:3])}</div></section>'''
 page('', '', home + comments('notes/guestbook', './'))
@@ -602,7 +602,7 @@ archive=f'''<section id="shelf" class="inside sub"><div class="archive-heading">
 <div id="archive-tools" hidden><label class="archive-search">{icon('search')}<input type="search" id="archive-query" aria-label="按标题、年份或学科筛选归档" placeholder="标题、年份、学科" autocomplete="off" maxlength="100"></label>
 <select id="archive-kind" aria-label="按分类筛选归档"><option value="">全部分类</option>{kinds_html}</select></div>
 <p id="archive-footnote" hidden>收藏只保存在当前浏览器，清除网站数据后会移除。</p>
-<div id="archive-empty" hidden><p id="empty-reason"></p><button type="button" id="reset-archive">查看全部文章</button></div>'''
+<div id="archive-empty" hidden><p id="empty-reason"></p><button type="button" id="archive-suggest" hidden></button><button type="button" id="reset-archive">查看全部文章</button></div>'''
 for year,items in sorted(by_year.items(),reverse=True):
     archive+=f'<section class="year-group" data-year="{year}"><h2 id="y{year}">{year}<small>{len(items)} 篇</small></h2>'
     archive+=''.join(row(p,'../') for p in sorted(items,key=lambda item:item['date'],reverse=True))+'</section>'

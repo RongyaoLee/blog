@@ -342,6 +342,11 @@ img.sj-face.sj-owner-face{object-fit:cover;flex:none;background:var(--tint)}
 .feature-title::after{content:"";position:absolute;inset:0}
 .comment-link{position:relative;z-index:1;display:inline-flex;align-items:center;min-height:32px;margin:-6px 0 -6px auto;padding:0 2px;color:var(--accent);font-weight:550}
 .comment-link:hover{text-decoration:underline}
+/* Grow touch targets inward from the card edge without resizing the art. */
+@media(max-width:720px),(pointer:coarse){
+ .feature .comment-link::after{content:"";position:absolute;inset:50% 50% auto auto;transform:translate(50%,-50%);width:46px;height:44px}
+ .comment-link:active{text-decoration:underline}
+}
 .comments{scroll-margin-top:20px}
 main>.comments{background:var(--card);padding:clamp(18px,3vw,32px);border:0;border-radius:16px;margin:36px 0 0;box-shadow:0 2px 6px #141c2e06,0 7px 24px #141c2e04}
 @media(max-width:395px){.comment-link{min-height:26px}.details{column-gap:4px}}
@@ -401,6 +406,8 @@ dialog.sj-lightbox::backdrop{background:rgba(10,12,18,.88);backdrop-filter:blur(
 /* Keep the image surface clear at every zoom level, even on a phone. */
 .sj-back-top{position:fixed;right:12px;bottom:28px;z-index:8;display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:50%;background:var(--card);color:var(--soft);box-shadow:0 3px 16px #1012220c}
 .sj-back-top:hover{color:var(--accent)}
+body:has(dialog[open],textarea:focus,input:focus,select:focus) :is(.sj-index-open,.sj-back-top){visibility:hidden}
+@media(max-width:720px){.sj-back-top{right:16px;bottom:calc(18px + env(safe-area-inset-bottom));width:44px;height:44px}}
 [data-zoomable]:focus-visible,.sj-lightbox button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-behavior:contain;background:#080b1194}
 .sj-lightbox .sj-lb-top,.sj-lb-bottom{display:grid;align-items:center;justify-items:center;gap:6px;padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));flex:none}

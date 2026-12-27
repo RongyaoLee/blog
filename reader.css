@@ -20,3 +20,22 @@
 @media(prefers-reduced-motion:no-preference){.sj-reader summary::before{transition:transform .16s ease}}
 @media(max-width:360px){.sj-reader summary small{display:none}}
 @media print{.sj-reader{display:none}}
+/* A temporary chapter picker for readers scrolling back up on a phone. */
+.sj-index-open{position:fixed;z-index:8;right:max(16px,env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 15px;font-size:14px;line-height:1.4;font-weight:550;box-shadow:0 4px 18px #11172c1a;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.sj-index-open svg{color:var(--accent)}
+dialog.sj-index-sheet{position:fixed;display:none;inset:auto 0 0;width:min(100%,560px);max-width:100%;margin:auto auto 0;max-height:76vh;max-height:76dvh;border:none;border-radius:20px 20px 0 0;padding:0 16px calc(10px + env(safe-area-inset-bottom));overflow:hidden;overscroll-behavior:contain;background:var(--card);color:var(--ink)}
+dialog.sj-index-sheet[open]{display:flex;align-items:stretch;flex-direction:column}
+.sj-index-bar{display:flex;align-items:center;gap:12px;flex:none;border-bottom:1px solid var(--line);padding:6px 0 5px 6px}
+.sj-index-bar strong{margin-right:auto;font-size:16px;font-weight:600}
+.sj-index-bar button{padding-inline:4px}
+.sj-index-bar button:last-child{font-size:24px;line-height:1;width:44px;color:var(--soft)}
+.sj-index-sheet>div:last-child{padding:10px 3px 6px;overflow-y:auto;overscroll-behavior:contain;min-height:0;grid-template-columns:1fr;color:var(--soft)}
+.sj-index-sheet>.sj-reader-images:last-child{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
+.sj-index-sheet a{min-height:44px}
+.sj-index-sheet a[aria-current]{background:var(--tint);color:var(--accent);border-color:var(--accent);font-weight:600}
+.sj-index-sheet .sj-reader-images a[aria-current]{box-shadow:inset 0 0 0 1.5px var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes sj-index-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+ .sj-index-open:not([hidden]),dialog.sj-index-sheet[open]{animation:sj-index-in .18s ease-out}
+}
+@media print{.sj-index-open,dialog.sj-index-sheet[open]{display:none}}
