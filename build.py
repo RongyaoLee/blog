@@ -909,20 +909,32 @@ for archived in (out/'old').rglob('*.html'):
 # Keep the same app bytes as the signed release. The standalone app already has
 # its own CSP, favicon and scoped service worker. Never inject blog analytics.
 import zipfile
+def distribute_scorebraille(score_folder, score_hashes):
+    (out / score_folder).mkdir(parents=True, exist_ok=True)
+    for filename, digest in score_hashes.items():
+        package = score_folder / filename
+        if hashlib.sha256((src / package).read_bytes()).hexdigest() != digest:
+            raise ValueError(f'Unexpected ScoreBraille release file: {filename}')
+        shutil.copyfile(src / package, out / package)
+    put(score_folder / 'SHA256SUMS.txt', ''.join(f'{digest}  {filename}\n'
+                                                for filename, digest in score_hashes.items()))
+
 score_folder = Path('downloads/scorebraille/v0.3.2')
 score_hashes = {
     'ScoreBraille-release.apk': 'cc02b33dac30c7d0c39392653b9a436e47f255c9ec8e2287ae656cb6385fa905',
     'ScoreBraille-web.zip': '685af657341a468672a4a89ff85f59b5482fb41e08093f138f8407f7fd00eadb',
     'ScoreBraille-win-x64.zip': '2e96ee84d6c7df612fba9831032eb203be27fcc7879ade5c8f448925af6f767b',
 }
-(out / score_folder).mkdir(parents=True, exist_ok=True)
-for filename, digest in score_hashes.items():
-    package = score_folder / filename
-    if hashlib.sha256((src / package).read_bytes()).hexdigest() != digest:
-        raise ValueError(f'Unexpected ScoreBraille release file: {filename}')
-    shutil.copyfile(src / package, out / package)
-put(score_folder / 'SHA256SUMS.txt', ''.join(f'{digest}  {filename}\n'
-                                            for filename, digest in score_hashes.items()))
+distribute_scorebraille(score_folder, score_hashes)
+
+score_folder = Path('downloads/scorebraille/v0.3.3')
+score_hashes = {
+    'ScoreBraille-release.apk': 'abca3b0bebf76dec915047a965c3301da208f4f1f0a77b6b81856798f0b09d6b',
+    'ScoreBraille-web.zip': '32efd424f807c606500f270c8f88e684734fc9732f1183dcadcb35fde888ec50',
+    'ScoreBraille-win-x64.zip': 'c15f5b18824fe956bc114708964be0530a669b525d725b75a2f7cc83cb647622',
+}
+distribute_scorebraille(score_folder, score_hashes)
+
 app_dir = out / 'tools' / 'scorebraille'
 app_dir.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(src / score_folder / 'ScoreBraille-web.zip') as bundle:

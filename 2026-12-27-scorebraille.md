@@ -4,7 +4,7 @@
 
 谱点面向盲人音乐学习者，全部功能免费。可以逐小节听读五线谱，也可以导出音乐盲文。
 
-[打开谱点中文版](https://shuijing.win/tools/scorebraille/?lang=zh-CN&v=0.3.2) · [Open ScoreBraille in English](https://shuijing.win/tools/scorebraille/?lang=en&v=0.3.2)
+[打开谱点中文版](https://shuijing.win/tools/scorebraille/?lang=zh-CN&v=0.3.3) · [Open ScoreBraille in English](https://shuijing.win/tools/scorebraille/?lang=en&v=0.3.3)
 
 ## 试试从第二小节开始
 
@@ -24,16 +24,18 @@
 
 ## 拿自己的乐谱来试
 
-导入图片时，谱点会在设备上比较原图和增强后的结果。拍照尽量让镜头正对纸面，保留五条完整的谱线。识别后先听一遍行数和小节数，再核对谱号、拍号和时值。漏了整行时，播报的总行数也会偏少。
+导入图片时，谱点会在设备上比较原图和增强后的结果。拍照尽量让镜头正对纸面，保留五条完整的谱线。识别后先听一遍行数和小节数，再核对谱号、拍号、调号和时值。漏了整行时，播报的总行数也会偏少。
+
+这一版会尝试逐行校正歪斜的照片，也改进了八分和十六分音符的区分。点「朗读概况」会听到当前设置。如果听到「可能是 2 个降号，9/8」，先对照原谱，确认后按「按建议重新识别」，再听一遍小节数。没有建议时也能手动设置调号和拍号。先确定这些设置，再逐音校对，因为重新识别会清除手动修改。
 
 图片识别目前适合分成多行的单旋律。把钢琴左右手或交响乐总谱拍在一起，程序可能把同时演奏的声部读成前后两行。有老师或制谱软件提供的 MusicXML 或 MXL 文件时，优先导入文件，分声部、分谱表练习。**自动生成的盲谱是试读稿，用于教学、排练或刻印前，请让熟悉音乐盲文的人校对。**
 
-## 下载正式版 v0.3.2
+## 下载正式版 v0.3.3
 
-- [安卓 APK 安装包](https://shuijing.win/downloads/scorebraille/v0.3.2/ScoreBraille-release.apk)。从 v0.3.1 或更早的测试版升级时，先导出并确认文件已保存，再卸载旧版、安装新版。这次换用了正式签名。
-- [Windows 10 或 11 的 64 位便携版 ZIP](https://shuijing.win/downloads/scorebraille/v0.3.2/ScoreBraille-win-x64.zip)。完整解压后打开 ScoreBraille.exe。这个程序尚未做 Windows 代码签名。
-- [离线网页版 ZIP](https://shuijing.win/downloads/scorebraille/v0.3.2/ScoreBraille-web.zip)。解压后在浏览器中打开 index.html，macOS 和 Linux 也可以使用。
+- [安卓 APK 安装包](https://shuijing.win/downloads/scorebraille/v0.3.3/ScoreBraille-release.apk)。v0.3.2 正式版可以直接覆盖安装。从 v0.3.1 或更早的测试版升级时，先导出并确认文件已保存，再卸载旧版、安装新版。
+- [Windows 10 或 11 的 64 位便携版 ZIP](https://shuijing.win/downloads/scorebraille/v0.3.3/ScoreBraille-win-x64.zip)。完整解压后打开 ScoreBraille.exe。这个程序尚未做 Windows 代码签名。
+- [离线网页版 ZIP](https://shuijing.win/downloads/scorebraille/v0.3.3/ScoreBraille-web.zip)。解压后在浏览器中打开 index.html，macOS 和 Linux 也可以使用。
 
-[下载文件的 SHA-256 校验值](https://shuijing.win/downloads/scorebraille/v0.3.2/SHA256SUMS.txt) · [GitHub 最新版](https://github.com/RongyaoLee/ScoreBraille/releases/latest) · [项目源码](https://github.com/RongyaoLee/ScoreBraille) · [中文读屏指南](https://github.com/RongyaoLee/ScoreBraille/blob/main/docs/start.md) · [English guide](https://github.com/RongyaoLee/ScoreBraille/blob/main/docs/guide.en.md)
+[下载文件的 SHA-256 校验值](https://shuijing.win/downloads/scorebraille/v0.3.3/SHA256SUMS.txt) · [GitHub 最新版](https://github.com/RongyaoLee/ScoreBraille/releases/latest) · [项目源码](https://github.com/RongyaoLee/ScoreBraille) · [中文读屏指南](https://github.com/RongyaoLee/ScoreBraille/blob/main/docs/start.md) · [English guide](https://github.com/RongyaoLee/ScoreBraille/blob/main/docs/guide.en.md)
 
 如果你用读屏软件试过，我最想知道的是，能不能自己找到第二小节，再回到刚才练的那个音？欢迎在下面留言，或者[在 GitHub 反馈](https://github.com/RongyaoLee/ScoreBraille/issues/new/choose)。告诉我用的设备、读屏软件和卡在哪一步就好，不用公开自己的乐谱。
