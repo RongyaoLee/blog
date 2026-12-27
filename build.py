@@ -88,7 +88,8 @@ if hashlib.sha256((src/tomato_zip).read_bytes()).hexdigest() != tomato_sha:
 shutil.copyfile(src/tomato_zip, out/tomato_zip)
 tomato_size = f'{(out/tomato_zip).stat().st_size / 1024:.0f} KiB'
 (out/'tomato').mkdir(exist_ok=True)
-for asset in ('cover-4.webp','still-4.webp','scene0-4.webp','scene1-4.webp','farm-4.webp','tour-4.mp4'):
+for asset in ('cover-4.webp','still-4.webp','scene0-4.webp','scene1-4.webp','farm-4.webp',
+              'window-4.webp','collection-4.webp','report-4.webp','tour-4.mp4'):
     shutil.copyfile(src/'tomato'/asset, out/'tomato'/asset)
 put('.nojekyll','')
 put('robots.txt','User-agent: *\nAllow: /\nSitemap: '+base+'/sitemap.xml\n')
@@ -490,10 +491,10 @@ page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>
 page(tomato['url'],tomato['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
 {reading_actions(tomato, '../', '全部工具')}
 <div class="qt-intro"><div>
-<h1 style="text-wrap:balance">番茄自习室 <span style="display:inline-block">· 像素番茄钟</span></h1>
+<h1>番茄自习室</h1>
 <div class="byline">Windows 10 / 11 <span>·</span> 4.0 <span>·</span> 免安装{page_views}</div>
 </div>{illustration(tomato)}</div>
-<p>看课件时，我习惯把番茄钟搁在屏幕一角。摊开书写题时，按一下 <kbd>F11</kbd>，抬头就能看见晚霞里的列车。</p>
+<p>看课件时，我习惯把这只像素番茄钟放在屏幕一角。摊开书写题时，按一下 <kbd>F11</kbd>，抬头就能看见晚霞里的列车。</p>
 <div class="tool-download">
 <a href="{prefix}{tomato_zip.as_posix()}" download="{tomato_zip.name}">{icon('download')}下载 Windows 版</a>
 <span>ZIP · {tomato_size} · 含全屏和浮窗</span>
@@ -522,6 +523,12 @@ page(tomato['url'],tomato['title'],f'''<article class="reading tool-detail qt-to
 <h2>收下今天的番茄</h2>
 <p>25 分钟收一份基础果，50 分钟收两份。一天、一个月和一年里积累的专注都会提高稀有果出现的概率。图鉴里有 100 种番茄，农场会自己生长，不用浇水。凌晨有机会遇见极光果，白天累计学习 7 个不同日期也能拿到。</p>
 <p>点今日进度，就能看每门课用了多久，或保存学习日报。休息时还可以翻翻 30 则求学故事。每则都附有报道链接，画面用原创像素场景讲述。</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+<figure class="qt-shot" style="margin:0"><img src="{prefix}tomato/window-4.webp" alt="置顶浮窗中的专注倒计时与求学故事" width="388" height="600" loading="lazy"><figcaption>置顶浮窗</figcaption></figure>
+<figure class="qt-shot" style="margin:0"><img src="{prefix}tomato/collection-4.webp" alt="番茄图鉴中的收集进度和稀有果实" width="388" height="600" loading="lazy"><figcaption>番茄图鉴</figcaption></figure>
+<figure class="qt-shot" style="margin:0"><img src="{prefix}tomato/report-4.webp" alt="学习简报，按科目和日期统计专注时间" width="388" height="600" loading="lazy"><figcaption>每日简报</figcaption></figure>
+</div>
+<p class="tool-requires" style="text-align:center">截图使用模拟数据，点图片可以放大。</p>
 <details class="qt-stop"><summary style="cursor:pointer;font-weight:600">旧版升级和存档位置</summary>
 <p>先在托盘右键番茄，选择「保存并退出」，再把新版解压到原目录。请保留原来的 TomatoStudyRoom.Data 文件夹。首次升级会自动备份旧存档。</p>
 <p>记录只保存在本地。默认目录为 %LOCALAPPDATA%&#92;TomatoStudyRoom，程序旁已有 TomatoStudyRoom.Data 时优先使用它。在设置里可以打开存档目录，或导出一份备份。</p></details>
