@@ -60,7 +60,7 @@ nav .i-out{width:14px;margin-left:-10px}
 .feature:hover h2,.classic:hover span{color:var(--accent)}
 .surface{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;min-width:0}
 .surface canvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;object-fit:cover;image-rendering:pixelated}
-.surface.drawn>svg{visibility:hidden}
+.surface.drawn>svg,.surface:not(.drawn) canvas{visibility:hidden}
 .surface{background:var(--tint);color:var(--soft)}
 /* The 4:3 frame sets the minimum row height. Stretch its box with taller text
    and let the canvas cover the box, including both rounded left corners. */
@@ -76,9 +76,11 @@ nav .i-out{width:14px;margin-left:-10px}
 .copy p{font-size:15px;color:var(--soft);overflow-wrap:anywhere}
 .details,.byline{color:var(--soft);gap:7px;font-size:13px;margin-top:16px}
 .details .i{width:16px;height:16px}.details time{margin-right:12px}
-.filters{display:flex;gap:4px}
+.filters{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--space);--space:4px;position:relative;isolation:isolate}
+.filters::before{content:"";position:absolute;z-index:-1;inset:0 auto 0 0;pointer-events:none;border-radius:9px;background:var(--card);box-shadow:0 2px 5px #14204308;
+ width:calc((100% + var(--space)) / var(--slots,4) - var(--space));transform:translateX(calc(var(--slot,0) * (100% + var(--space))))}
 .filters button{min-height:34px;padding:0 13px;color:var(--soft);font-size:14px;border-radius:9px}
-.filters button[aria-pressed=true]{background:var(--card);color:var(--accent);box-shadow:0 2px 5px #14204308}
+.filters button[aria-pressed=true]{color:var(--accent)}
 .classics{margin-top:40px}
 .classic-list{padding:0 24px}
 .classic{display:grid;grid-template-columns:54px 1fr auto 18px;gap:18px;align-items:center;min-height:84px}
@@ -556,8 +558,8 @@ dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-be
  .nav-more{display:inline-flex;align-items:center;gap:3px;color:var(--soft)}
  .nav-more[aria-expanded="true"] svg{transform:rotate(180deg)}
  .nav-more[aria-expanded="true"],.profile nav:has(#more-links [aria-current]) .nav-more{color:var(--accent)}
- #more-links{display:flex;justify-content:space-around;align-items:center;width:100%;border-top:1px solid var(--line)}
- .nav-more:not([hidden])[aria-expanded="false"]+#more-links{display:none}
+ #more-links{display:flex;justify-content:space-around;align-items:center;width:100%;box-shadow:inset 0 1px var(--line);max-height:max(44px,3em)}
+ .nav-more:not([hidden])[aria-expanded="false"]+#more-links{max-height:0;opacity:0;visibility:hidden;overflow:hidden;pointer-events:none}
  .compact+.center .reading h1{margin-top:19px;font-size:clamp(22px,6vw,26px)}
  .compact+.center .qt-intro h1{margin-top:0}
  .byline{flex-wrap:wrap}
@@ -565,7 +567,7 @@ dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-be
 @media(max-width:520px){.profile nav a .i{display:none}}
 @media(max-width:350px){
  .profile nav a,.nav-more{font-size:13px}
- .filters{gap:0}
+ .filters{--space:0px}
  .filters button{padding-inline:6px}
  .headline{gap:6px}
  #subject{padding:0 3px}
@@ -627,3 +629,49 @@ dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-be
 }
 #search #close{font-size:14px;color:var(--soft)}
 #search #close:hover{color:var(--accent)}
+
+/* Navigation uses the native browser lifecycle, including history and anchors. */
+html{scrollbar-gutter:stable}
+@keyframes sj-page-enter{from{opacity:0}to{opacity:1}}
+@keyframes sj-theme-reveal{
+ from{clip-path:circle(0 at var(--reveal-origin))}
+ to{clip-path:circle(var(--reveal-size) at var(--reveal-origin))}
+}
+@media(prefers-reduced-motion:no-preference){
+ @view-transition{navigation:auto}
+ ::view-transition-group(root){animation-duration:190ms}
+ ::view-transition-old(root){animation:none;mix-blend-mode:normal}
+ ::view-transition-new(root){animation:sj-page-enter 190ms ease-out both;mix-blend-mode:normal}
+ :root[data-reveal] *{transition:none!important}
+ :root[data-reveal]::view-transition-new(root){animation:sj-theme-reveal 370ms cubic-bezier(.22,.66,.26,1) both}
+ .filters::before{transition:transform .24s cubic-bezier(.2,.78,.22,1)}
+ .surface.drawn canvas{animation:sj-page-enter .14s ease-out}
+ .nav-more svg{transition:transform .2s ease}
+ .feature h2,.classic span{transition:color .16s ease}
+ .feature{transition:box-shadow .2s ease}
+ .browse-all .i,.return .i{transition:transform .18s ease}
+ #search{opacity:0;transform:translateY(-7px) scale(.99);transform-origin:top center;
+  transition:opacity .14s ease,transform .16s ease,display .16s allow-discrete,overlay .16s allow-discrete}
+ #search[open]{opacity:1;transform:none;transition-duration:.18s}
+ #search::backdrop{opacity:0;transition:opacity .16s ease,display .16s allow-discrete,overlay .16s allow-discrete}
+ #search[open]::backdrop{opacity:1}
+ @starting-style{
+  #search[open]{opacity:0;transform:translateY(-7px) scale(.99)}
+  #search[open]::backdrop{opacity:0}
+ }
+ .sj-lightbox[open]::backdrop,.sj-lightbox[open] .sj-lb-img:not([hidden]){animation:sj-page-enter .15s ease-out}
+}
+@media(max-width:720px) and (prefers-reduced-motion:no-preference){
+ #more-links{overflow:clip;transition:max-height .22s cubic-bezier(.22,.68,.25,1),opacity .16s ease,visibility 0s}
+ .nav-more:not([hidden])[aria-expanded="false"]+#more-links{transition-delay:0s,0s,.16s}
+ #more-links a:focus-visible{outline-offset:-2px}
+}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ .feature:hover,.feature:focus-within{box-shadow:0 3px 8px #141c2e09,0 10px 30px #141c2e0d}
+ .browse-all:hover .i{transform:translateX(3px)}
+ .return:hover .i{transform:translateX(-3px)}
+}
+@media(prefers-reduced-motion:reduce){
+ .sj-clap.is-pop{animation:none!important}
+ ::view-transition-group(root),::view-transition-old(root),::view-transition-new(root){animation:none!important}
+}

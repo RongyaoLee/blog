@@ -9,52 +9,143 @@
     $('#mode').title = label;
     $('#mode').setAttribute('aria-label',label);
   }
-  $('#mode').onclick = () => {
-    root.dataset.mode = dark() ? 'light' : 'dark';
-    try { localStorage.setItem('sj-theme', root.dataset.mode) } catch {}
+  // Commit the last intent even when a second tap arrives before snapshot capture.
+  const mode = $('#mode');
+  let pendingTheme = null;
+  function setTheme(value) {
+    root.dataset.mode = value;
+    try { localStorage.setItem('sj-theme', value) } catch {}
     themeLabel();
+  }
+  function endReveal() {
+    if(!pendingTheme) return;
+    const {transition,value} = pendingTheme;
+    pendingTheme = null;
+    transition.skipTransition();
+    delete root.dataset.reveal;
+    setTheme(value);
+  }
+  mode.onclick = () => {
+    const value = (pendingTheme ? pendingTheme.value === 'dark' : dark()) ? 'light' : 'dark';
+    if(pendingTheme || reduced.matches || !document.startViewTransition) {
+      endReveal();
+      setTheme(value);
+      return;
+    }
+    const r=mode.getBoundingClientRect();
+    const x=r.left+r.width/2, y=r.top+r.height/2;
+    const radius=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+    root.style.setProperty('--reveal-origin',x+'px '+y+'px');
+    root.style.setProperty('--reveal-size',Math.ceil(radius+2)+'px');
+    root.dataset.reveal='';
+    try {
+      const job = {value};
+      pendingTheme = job;
+      job.transition = document.startViewTransition(() => {
+        if(pendingTheme===job) setTheme(value);
+      });
+      const cleanup = () => {
+        if(pendingTheme!==job) return;
+        pendingTheme=null;
+        delete root.dataset.reveal;
+        if(root.dataset.mode!==value) setTheme(value);
+      };
+      job.transition.finished.then(cleanup,cleanup);
+    } catch {
+      pendingTheme=null;
+      delete root.dataset.reveal;
+      setTheme(value);
+    }
   };
+  window.addEventListener('pagehide',endReveal);
+  window.addEventListener('pageshow',e=>{
+    if(!e.persisted) return;
+    // A cached page may predate a theme change made on the next page.
+    try {
+      const value=localStorage.getItem('sj-theme');
+      if(value==='light'||value==='dark') root.dataset.mode=value;
+    } catch {}
+    themeLabel();
+  });
+  reduced.addEventListener('change',endReveal);
   system.addEventListener('change',themeLabel);
   themeLabel();
   const filters=$('.filters');
-  if(filters){
-    filters.parentElement.hidden=false;
-    filters.addEventListener('click',e=>{
-      const option=e.target.closest('[data-filter]');
-      if(!option)return;
-      for(const button of filters.querySelectorAll('button'))
-        button.setAttribute('aria-pressed',String(button===option));
-      for(const item of document.querySelectorAll('.feature'))
-        item.hidden=Boolean(option.dataset.filter && item.dataset.kind!==option.dataset.filter);
-    });
-  }
-  const subject = $('#subject');
-  if(subject){
-    const cards = [...document.querySelectorAll('[data-subjects]')];
-    const applySubject = () => {
-      const active = subject.value;
-      let count=0;
+  const subject=$('#subject');
+  if(filters || subject){
+    const cards=[...document.querySelectorAll('.feature')];
+    const running=new Map();
+    function stopCards(){
+      for(const anim of running.values()) anim.cancel();
+      running.clear();
+    }
+    function updateCards(accept,animate=true){
+      stopCards();
+      const motion=animate && !reduced.matches && typeof cards[0]?.animate==='function';
+      // Compare display order, not DOM position. Cards staying in place stay still.
+      let oldIndex=0, index=0;
+      const changed=[];
       for(const card of cards){
-        card.hidden=Boolean(active && !card.dataset.subjects.split(' ').includes(active));
-        if(!card.hidden) count++;
+        const before=card.hidden ? -1 : oldIndex++;
+        card.hidden=!accept(card);
+        if(card.hidden) continue;
+        if(motion && index!==before) changed.push(card);
+        index++;
       }
-      $('#club-count').textContent='共 '+count+' 篇';
-    };
-    const restoreSubject = () => {
-      subject.value=new URL(location.href).searchParams.get('subject') || '';
-      if(subject.selectedIndex<0) subject.selectedIndex=0;
-      applySubject();
-    };
-    subject.addEventListener('change',()=>{
-      applySubject();
-      const url = new URL(location.href);
-      if(subject.value) url.searchParams.set('subject',subject.value);
-      else url.searchParams.delete('subject');
-      try { history.replaceState(history.state,'',url) } catch {}
-    });
-    restoreSubject();
-    window.addEventListener('pageshow',restoreSubject);
-    subject.hidden=false;
+      if(motion){
+        // Measure after all writes. Never animate the whole offscreen catalogue.
+        const visible=changed.filter(card=>{
+          const r=card.getBoundingClientRect();
+          return r.bottom>0 && r.top<window.innerHeight;
+        });
+        visible.forEach((card,i)=>{
+          const anim=card.animate(
+            [{opacity:.28,transform:'translateY(9px)'},{opacity:1,transform:'translateY(0)'}],
+            {duration:215,delay:Math.min(3,i)*24,fill:'backwards',easing:'cubic-bezier(.2,.72,.22,1)'}
+          );
+          running.set(card,anim);
+          anim.onfinish=()=>{if(running.get(card)===anim)running.delete(card)};
+        });
+      }
+      return index;
+    }
+    if(filters){
+      const buttons=[...filters.querySelectorAll('button')];
+      filters.style.setProperty('--slots',buttons.length);
+      filters.parentElement.hidden=false;
+      filters.addEventListener('click',e=>{
+        const option=e.target.closest('[data-filter]');
+        if(!option || option.getAttribute('aria-pressed')==='true') return;
+        for(const button of buttons) button.setAttribute('aria-pressed',String(button===option));
+        filters.style.setProperty('--slot',buttons.indexOf(option));
+        const kind=option.dataset.filter;
+        updateCards(card=>!kind || card.dataset.kind===kind);
+      });
+    }
+    if(subject){
+      const applySubject = animate => {
+        const active=subject.value;
+        const count=updateCards(card=>!active || card.dataset.subjects.split(' ').includes(active),animate);
+        $('#club-count').textContent='共 '+count+' 篇';
+      };
+      const restoreSubject = () => {
+        subject.value=new URL(location.href).searchParams.get('subject') || '';
+        if(subject.selectedIndex<0) subject.selectedIndex=0;
+        applySubject(false);
+      };
+      subject.addEventListener('change',()=>{
+        applySubject(true);
+        const url=new URL(location.href);
+        if(subject.value) url.searchParams.set('subject',subject.value);
+        else url.searchParams.delete('subject');
+        try { history.replaceState(history.state,'',url) } catch {}
+      });
+      restoreSubject();
+      window.addEventListener('pageshow',restoreSubject);
+      subject.hidden=false;
+    }
+    window.addEventListener('pagehide',stopCards);
+    reduced.addEventListener('change',stopCards);
   }
   const dialog = $('#search'), input = $('#query'), hits = $('.hits');
   const indexUrl = document.currentScript.dataset.index, hint = $('.hint');
