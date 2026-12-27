@@ -953,4 +953,45 @@ with zipfile.ZipFile(src / score_folder / 'ScoreBraille-web.zip') as bundle:
             raise ValueError('Unexpected path in ScoreBraille package')
         (app_dir / member).write_bytes(bundle.read(member))
 
+# Name the browser resources by release. A cached script from the previous
+# deployment must not handle the new controls. Downloadable archives stay intact.
+score_version = score_folder.name
+score_entry = score_version + '.html'
+static_dir = app_dir / score_version
+static_dir.mkdir(exist_ok=True)
+entry = (app_dir / 'index.html').read_text('utf-8')
+for file in sorted(app_dir.iterdir()):
+    if file.suffix not in {'.js', '.css'} or file.name == 'sw.js':
+        continue
+    ref = '"' + file.name + '"'
+    if ref not in entry:
+        raise ValueError('Missing ScoreBraille script or style reference ' + file.name)
+    shutil.copyfile(file, static_dir / file.name)
+    entry = entry.replace(ref, '"' + score_version + '/' + file.name + '"')
+put(Path('tools/scorebraille/index.html'), entry)
+put(Path('tools/scorebraille') / score_entry, entry)
+
+# Seed both navigation URLs with the new versioned entry. Each cached resource
+# has the same URL as in the HTML, including during an upgrade from an old worker.
+worker = (app_dir / 'sw.js').read_text('utf-8')
+begin = worker.index('const name =')
+end = worker.index("self.addEventListener('activate'")
+cache_files = ['./' + score_entry, './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png']
+cache_files.extend('./' + score_version + '/' + f.name for f in sorted(static_dir.iterdir()))
+if any(not (app_dir / path).is_file() for path in cache_files):
+    raise ValueError('Incomplete offline application')
+worker = (worker[:begin] + "const name = 'scorebraille-shell-blog-" + score_version + "-1';\n" +
+          'const files = ' + json.dumps(cache_files) + ';\n' +
+          """const paths = new Set([...files, './', './index.html'].map(p => new URL(p, self.registration.scope).href));
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const cache = await caches.open(name);
+  await cache.addAll(files.map(path => new Request(new URL(path, self.registration.scope), {cache:'reload'})));
+  const html = await cache.match(files[0]);
+  await cache.put('./', html.clone());
+  await cache.put('./index.html', html);
+  await self.skipWaiting();
+})()));
+""" + worker[end:])
+put(Path('tools/scorebraille/sw.js'), worker)
+
 print('Generated',len(pages),'sitemap entries for',base)

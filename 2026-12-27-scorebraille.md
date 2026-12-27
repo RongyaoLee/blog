@@ -4,7 +4,7 @@
 
 谱点面向盲人音乐学习者，全部功能免费。可以逐小节听读五线谱，也可以导出音乐盲文。
 
-[打开谱点中文版](https://shuijing.win/tools/scorebraille/?lang=zh-CN&v=0.3.4) · [Open ScoreBraille in English](https://shuijing.win/tools/scorebraille/?lang=en&v=0.3.4)
+[打开谱点中文版](https://shuijing.win/tools/scorebraille/v0.3.4.html?lang=zh-CN&v=0.3.4) · [Open ScoreBraille in English](https://shuijing.win/tools/scorebraille/v0.3.4.html?lang=en&v=0.3.4)
 
 ## 试试从第二小节开始
 
