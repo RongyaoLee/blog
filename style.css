@@ -54,24 +54,20 @@ nav .i-out{width:14px;margin-left:-10px}
 .headline{display:flex;align-items:center;justify-content:space-between;margin:0 0 20px;gap:12px}
 .headline h1,.headline h2{font-size:21px;line-height:1.5;font-weight:650;letter-spacing:-.025em}
 .headline a{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:14px}.headline .i{width:15px}
-.pieces{display:grid;gap:22px}
+.pieces{display:grid;gap:22px;container-type:inline-size}
 .feature,.classic-list,.reading,.sub{background:var(--card);border-radius:16px;box-shadow:0 2px 6px #141c2e06,0 7px 24px #141c2e04}
-.feature{display:grid;grid-template-columns:34% minmax(0,1fr);align-items:stretch;overflow:hidden;min-width:0}
+.feature{display:grid;grid-template-columns:36% minmax(0,1fr);align-items:stretch;overflow:hidden;min-width:0}
 .feature:hover h2,.classic:hover span{color:var(--accent)}
 .surface{position:relative;display:grid;place-items:center;overflow:hidden;isolation:isolate;min-width:0}
 .surface canvas{position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none;object-fit:cover;image-rendering:pixelated}
 .surface.drawn>svg{visibility:hidden}
 .surface{background:var(--tint);color:var(--soft)}
-.feature .surface{min-height:clamp(145px,15.5vw,202px)}
-@media(max-width:520px){
- .feature{grid-template-columns:39% minmax(0,1fr)}
- .feature .surface{min-height:138px}
-}
-@media(max-width:368px){
- .feature{grid-template-columns:1fr}
- .feature .surface{aspect-ratio:1.6}
-}
-.copy{padding:25px clamp(22px,2.4vw,34px);align-self:center}
+/* The 4:3 frame sets the minimum row height. Stretch its box with taller text
+   and let the canvas cover the box, including both rounded left corners. */
+.feature .surface{align-self:stretch;grid-template-columns:100%;min-height:0}
+.feature .surface::before,.feature .surface>svg{grid-area:1/1}
+.feature .surface::before{content:"";width:100%;aspect-ratio:4/3}
+.copy{padding:18px clamp(22px,2.4vw,34px);align-self:center;min-width:0}
 .tag{font-size:12px;line-height:22px;font-weight:550;color:#3554b4;background:#edf1ff;border-radius:5px;padding:4px 10px}
 [data-kind="互动"] .tag{background:#f1eafe;color:#7544ad}
 [data-kind="工具"] .tag{background:#dff5ed;color:#16644d}
@@ -475,9 +471,6 @@ dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-be
 
 /* @end */
 /* @only club */
-/* Fit the whole 4:3 composition, including narrow and multi-line cards. */
-[data-kind="唯我学社"] .surface{align-self:center;aspect-ratio:4/3;min-height:0;width:100%}
-[data-kind="唯我学社"] .surface canvas{object-fit:contain}
 [data-kind="唯我学社"] .details{flex-wrap:wrap;row-gap:8px}
 [data-kind="唯我学社"] .copy{padding:18px clamp(16px,2vw,24px)}
 [data-kind="唯我学社"] .copy h2{font-size:clamp(19px,1.65vw,23px);margin:6px 0}
@@ -485,17 +478,22 @@ dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-be
 [data-kind="唯我学社"] .details{margin-top:12px}
 [data-reading]{white-space:nowrap;font-variant-numeric:tabular-nums}
 [data-reading]::before{content:'·';padding-right:7px}
-@media(max-width:640px){
- [data-kind="唯我学社"].feature{grid-template-columns:38% minmax(0,1fr);align-items:center;padding:12px;gap:13px}
- [data-kind="唯我学社"] .surface{border-radius:9px}
- [data-kind="唯我学社"] .copy{padding:0;min-width:0}
- [data-kind="唯我学社"] .copy h2{font-size:clamp(15px,4.15vw,18px);line-height:1.45;letter-spacing:0;margin:0;overflow-wrap:anywhere}
- [data-kind="唯我学社"] .copy :is(.tag,p,.read-length){display:none}
+@container (max-width:650px){
+ [data-kind="唯我学社"] .copy .tag{display:none}
+}
+@container (max-width:540px){
+ [data-kind="唯我学社"] .copy h2{font-size:clamp(15px,4.25cqw,18px);line-height:1.38;letter-spacing:0;margin:0;overflow-wrap:anywhere}
+ [data-kind="唯我学社"] .copy :is(p,.read-length){display:none}
  [data-kind="唯我学社"] .details{gap:6px;margin-top:9px;font-size:11px}
  [data-kind="唯我学社"] .details .i{display:none}
  [data-kind="唯我学社"] .details time{margin:0}
  [data-kind="唯我学社"] .comment-link{margin:-5px 0 -5px auto;min-height:26px}
  [data-reading]::before{content:none}
+}
+@container (max-width:345px){
+ [data-kind="唯我学社"].feature .copy{padding:7px 9px}
+ [data-kind="唯我学社"].feature .copy h2{font-size:14px;line-height:1.32;margin:0}
+ [data-kind="唯我学社"].feature .details{gap:3px 5px;margin-top:5px}
 }
 /* @end */
 
@@ -592,22 +590,40 @@ dialog.sj-lightbox{height:100dvh;max-height:100dvh;overflow:hidden;overscroll-be
  #search .hits small{font-size:11px}
 }
 
-/* Show the full scene even when the copy is taller than the illustration. */
-.feature:not([data-kind="唯我学社"]) .surface{min-height:0;aspect-ratio:4/3;width:100%;align-self:center}
-.feature:not([data-kind="唯我学社"]) canvas{object-fit:contain}
-@media(max-width:640px){
- .feature:not([data-kind="唯我学社"]){grid-template-columns:38% minmax(0,1fr);align-items:center;padding:12px;gap:13px}
- .feature:not([data-kind="唯我学社"]) .surface{border-radius:9px}
- .feature .copy{padding:0;min-width:0}
- .feature .copy h2{font-size:clamp(16px,4.3vw,19px);letter-spacing:0;line-height:1.4;margin:0 0 6px;overflow-wrap:anywhere}
- .feature .copy p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
+/* Use actual list width: the sidebar takes up space on small laptops. */
+.feature .details{flex-wrap:wrap;margin-top:12px}
+.feature .copy p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@container (max-width:700px){
+ .feature{grid-template-columns:38% minmax(0,1fr)}
+ .feature .copy{padding:14px 18px}
+ .feature .copy h2{font-size:20px;margin:6px 0}
+ .feature .copy p{font-size:14px;line-height:1.6}
+ .feature .details{margin-top:9px;gap:5px;font-size:12px}
+ .feature .details time{margin:0 5px 0 0}
+}
+@container (max-width:590px){
  .feature .copy .tag{display:none}
- .feature .details{margin-top:7px;gap:4px 8px;flex-wrap:wrap}
+ .feature .copy h2{font-size:18px;margin-top:0}
+ .feature .details .i{display:none}
+}
+@container (max-width:540px){
+ .feature{grid-template-columns:40% minmax(0,1fr)}
+ .feature .copy{padding:10px 13px}
+ .feature .copy h2{font-size:clamp(16px,4.5cqw,19px);letter-spacing:0;line-height:1.38;overflow-wrap:anywhere}
+ .feature .copy p{font-size:13px;line-height:1.5}
+ .feature .details{margin-top:7px;gap:4px 8px;font-size:11px}
  .feature .details time{margin:0}
  .feature .comment-link{padding:0;min-height:26px}
 }
-@media(max-width:430px){
+@container (max-width:410px){
  [data-kind="工具"] .details .platform{display:none}
+ .feature .copy{padding:9px 11px}
+ .feature .copy h2{margin-bottom:4px}
+}
+@container (max-width:345px){
+ .feature .copy p{-webkit-line-clamp:1}
+ .feature .copy h2{font-size:15px}
+ .feature .details{gap:3px 5px}
 }
 #search #close{font-size:14px;color:var(--soft)}
 #search #close:hover{color:var(--accent)}
