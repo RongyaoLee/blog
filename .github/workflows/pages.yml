@@ -61,12 +61,16 @@ jobs:
           ! grep -q 'data-view=' public/404.html
           test -s public/tools/index.html
           test -s public/tools/zhixu/index.html
-          for tool in quicktype zhixu; do
+          for tool in tomato quicktype zhixu; do
             grep -q "data-view=\"tools/$tool/\"" "public/tools/$tool/index.html"
             grep -q 'data-count="page"' "public/tools/$tool/index.html"
             grep -q "data-topic=\"notes/tool-$tool\"" "public/tools/$tool/index.html"
             grep -q "tools/$tool/#comments" public/tools/index.html
           done
+          test -s public/tools/tomato/index.html
+          grep -q 'downloads/TomatoStudyRoom-4.0-Windows.zip' public/tools/tomato/index.html
+          grep -q 'tools/tomato/' public/index.xml
+          test -s public/tomato/tour-4.mp4
           test -s public/tools/quicktype/index.html
           test -s public/subscribe/index.html
           test -s public/updates.txt
@@ -189,7 +193,7 @@ jobs:
           ua="Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
           curl -fsS --proto '=https' --max-time 15 --retry 2 'https://shuijing.win/api/comments?views=map' \
             | python3 -c "import json,sys; v=json.load(sys.stdin); assert sum(x['count'] for x in v['regions']) == v['total']; assert all(set(x)=={'country','region','city','count'} for x in v['regions']); print('Live map passed',v['total'],v['located'])"
-          for page in index.html visits/index.html public/visits/visit*.js public/visits/visit*.json pixel/index.html public/pixel/board-*.* index.xml updates.txt subscribe/index.html tools/index.html tools/quicktype/index.html downloads/QuickType.zip downloads/QuickType.rar tools/zhixu/index.html downloads/zhixu-student.zip old/index.html notes/reopening/index.html archive/index.html public/comments-*.js public/views-*.js public/favicon-*.png public/avatar-*.webp public/portraits-*.webp public/extras-*.webp public/owner-*.webp public/special-*.webp public/anime-*.webp christmas/index.html public/christmas/pine-*.js public/christmas/wishes-*.js old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
+          for page in index.html visits/index.html public/visits/visit*.js public/visits/visit*.json pixel/index.html public/pixel/board-*.* index.xml updates.txt subscribe/index.html tools/index.html tools/tomato/index.html downloads/TomatoStudyRoom-4.0-Windows.zip tomato/cover-4.webp tomato/tour-4.mp4 tools/quicktype/index.html downloads/QuickType.zip downloads/QuickType.rar tools/zhixu/index.html downloads/zhixu-student.zip old/index.html notes/reopening/index.html archive/index.html public/comments-*.js public/views-*.js public/favicon-*.png public/avatar-*.webp public/portraits-*.webp public/extras-*.webp public/owner-*.webp public/special-*.webp public/anime-*.webp christmas/index.html public/christmas/pine-*.js public/christmas/wishes-*.js old/dist/app.css old/lib/fastsearch.js old/lib/pangu.min.js; do
             file=${page#public/}
             url="https://shuijing.win/${file%index.html}"
             if curl --compressed -sSf -A "$ua" --proto '=https' --max-time 20 -o "$RUNNER_TEMP/served" \

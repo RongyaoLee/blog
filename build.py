@@ -80,6 +80,16 @@ qt_zip,qt_rar = (Path('downloads/QuickType.'+ext) for ext in ('zip','rar'))
 for package in (qt_zip,qt_rar):
     shutil.copyfile(src/package,out/package)
 qt_size = f'{(out/qt_zip).stat().st_size / 1024:.1f} KiB'
+# The portable release contains the two Windows entry points and the guide only.
+tomato_zip = Path('downloads/TomatoStudyRoom-4.0-Windows.zip')
+tomato_sha = '36960f29f701f4da84a471f5794ad0aa58d2bae12044849aca0f96094ae77e77'
+if hashlib.sha256((src/tomato_zip).read_bytes()).hexdigest() != tomato_sha:
+    raise ValueError("Tomato Study Room release checksum mismatch")
+shutil.copyfile(src/tomato_zip, out/tomato_zip)
+tomato_size = f'{(out/tomato_zip).stat().st_size / 1024:.0f} KiB'
+(out/'tomato').mkdir(exist_ok=True)
+for asset in ('cover-4.webp','still-4.webp','scene0-4.webp','scene1-4.webp','farm-4.webp','tour-4.mp4'):
+    shutil.copyfile(src/'tomato'/asset, out/'tomato'/asset)
 put('.nojekyll','')
 put('robots.txt','User-agent: *\nAllow: /\nSitemap: '+base+'/sitemap.xml\n')
 posts = []
@@ -109,6 +119,11 @@ posts.insert(0,dict(title='共享像素画板',cat='互动',date='2026-12-24',pu
                     url='pixel/',summary='挑一种颜色，在大家的画布上添几笔。下次回来，看看谁接着你画了下去。',
                     text='共享像素画板 在线画画 共同创作 像素画 调色板 放大 缩小 自动保存 皮卡丘 Pikachu'))
 posts.append(dict(title='再放一场烟花',cat='互动',date='2026-12-23',summary='把潍坊一中 2024 年跨年夜的祝福，重新放回夜空。',url='fireworks.html',text='潍坊一中 跨年 烟花 祝福'))
+tomato = dict(title='番茄自习室 · 像素番茄钟', cat='工具', date='2026-12-27',
+              published='2026-12-27T19:40:00+08:00', url='tools/tomato/', platform='Windows',
+              summary='看一列车驶过晚霞，专注 25 或 50 分钟。可全屏，也能缩成桌面小窗，每完成一轮就收获番茄。',
+              text='番茄自习室 4.0 像素番茄钟 专注 计时器 休息 置顶 浮窗 自习 全屏 番茄农场 图鉴 学习记录 期末复习 Windows 免安装 下载 Pomodoro')
+posts.insert(0,tomato)
 posts.sort(key=lambda p:p['date'],reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
 oldposts=[
@@ -138,7 +153,7 @@ for entry, p in zip(search, posts):
 for label, path, info in [
     ('唯我学社', 'weiwo/', '公众号文章与原图，按学科和主题浏览。'),
     ('文章归档', 'archive/', '按年份查找文章、工具和互动作品。'),
-    ('工具', 'tools/', '下载知序与 QuickType。'),
+    ('工具', 'tools/', '下载番茄自习室、知序与 QuickType。'),
     ('关于我', 'about/', '关于水镜和这个博客。'),
     ('旧博客', 'old/', '回到最初的 Shuijing’s Blog。'),
 ]:
@@ -393,6 +408,10 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span></a>{save_button(p, True)}</div>'''
 
 def illustration(p):
+    if p['url']==tomato['url']:
+        return f'''<span class="surface" aria-hidden="true"><picture style="position:absolute;inset:0">
+        <source media="(prefers-reduced-motion:reduce)" srcset="{prefix}tomato/still-4.webp">
+        <img src="{prefix}tomato/cover-4.webp" alt="" width="192" height="144" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated"></picture></span>'''
     scenes = {'notes/reopening/':'reopening', 'fireworks.html':'fireworks', 'christmas/':'christmas', 'tools/zhixu/':'zhixu',
               'tools/quicktype/':'quicktype', 'pixel/':'pixel',
               'notes/shandong-jiafen/':'shandong_jiafen',
@@ -468,6 +487,49 @@ subject_options = ''.join(f'<option value="{esc(label)}">{esc(label)}</option>' 
 page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>唯我学社</h1><span id="club-count" role="status">共 {len(club_posts)} 篇</span>
 <select id="subject" aria-label="按学科或主题筛选文章" hidden><option value="">全部主题</option>{subject_options}</select></div>
 <div class="pieces">{weiwo_cards}</div></section>''', '原微信公众号「唯我学社」发表的文章与贴图归档，保留全部原文配图。')
+page(tomato['url'],tomato['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
+{reading_actions(tomato, '../', '全部工具')}
+<div class="qt-intro"><div>
+<h1 style="text-wrap:balance">番茄自习室 <span style="display:inline-block">· 像素番茄钟</span></h1>
+<div class="byline">Windows 10 / 11 <span>·</span> 4.0 <span>·</span> 免安装{page_views}</div>
+</div>{illustration(tomato)}</div>
+<p>看课件时，我习惯把番茄钟搁在屏幕一角。摊开书写题时，按一下 <kbd>F11</kbd>，抬头就能看见晚霞里的列车。</p>
+<div class="tool-download">
+<a href="{prefix}{tomato_zip.as_posix()}" download="{tomato_zip.name}">{icon('download')}下载 Windows 版</a>
+<span>ZIP · {tomato_size} · 含全屏和浮窗</span>
+</div>
+<p class="tool-requires">解压后打开「番茄自习室_全屏.exe」或「番茄自习室.exe」。两个入口共用进度，计时可离线使用，需要 .NET Framework 4.8。</p>
+<figure class="qt-shot">
+<video controls playsinline preload="none" width="864" height="486" style="width:100%;height:auto;display:block;border-radius:12px" poster="{prefix}tomato/scene0-4.webp" aria-label="番茄自习室演示，依次展示三处风景、计时、评分与收获">
+<source src="{prefix}tomato/tour-4.mp4" type="video/mp4">
+<a href="{prefix}tomato/tour-4.mp4">查看演示视频</a>
+</video>
+<figcaption>28 秒无声演示 · 使用模拟记录，计时已快进</figcaption>
+</figure>
+<h2>先专注一轮</h2>
+<ol>
+<li>选 <strong>25 分钟专注 + 5 分钟休息</strong>，或 <strong>50 分钟专注 + 10 分钟休息</strong>。直接点「开始专注」就行，也可以先选科目。</li>
+<li><strong>开始后不能暂停。</strong>全屏下按左右方向键换风景，按 <kbd>Esc</kbd> 返回浮窗。切换窗口或退出程序，时间照常走。希望到点听见提醒，可以让它留在托盘里。</li>
+<li>专注结束就开始休息。给自己打 1 到 5 星，再点「收获番茄」。评分只供自己回顾，不影响稀有度。休息结束后，下一轮由你手动开始。</li>
+</ol>
+<h2>选一处喜欢的风景</h2>
+<p>晚霞列车驶过湖面，桥灯随着进度逐盏点亮。雨夜书房里，窗外有雨，灯下有猫。四季农场会跟着本地的季节和时间变化。</p>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+<figure class="qt-shot" style="margin:0"><img src="{prefix}tomato/scene1-4.webp" alt="雨夜书房，台灯下的小猫卧在书本上" width="960" height="540" loading="lazy"><figcaption>雨夜书房</figcaption></figure>
+<figure class="qt-shot" style="margin:0"><img src="{prefix}tomato/farm-4.webp" alt="四季农场，春天的小河、风车和番茄地" width="960" height="540" loading="lazy"><figcaption>四季农场</figcaption></figure>
+</div>
+<p>专注时，鼠标停下约 4 秒，工具栏就会收起。动一下鼠标就能找回它。想让画面安静一点，打开设置里的「静态全屏背景」。</p>
+<h2>收下今天的番茄</h2>
+<p>25 分钟收一份基础果，50 分钟收两份。一天、一个月和一年里积累的专注都会提高稀有果出现的概率。图鉴里有 100 种番茄，农场会自己生长，不用浇水。凌晨有机会遇见极光果，白天累计学习 7 个不同日期也能拿到。</p>
+<p>点今日进度，就能看每门课用了多久，或保存学习日报。休息时还可以翻翻 30 则求学故事。每则都附有报道链接，画面用原创像素场景讲述。</p>
+<details class="qt-stop"><summary style="cursor:pointer;font-weight:600">旧版升级和存档位置</summary>
+<p>先在托盘右键番茄，选择「保存并退出」，再把新版解压到原目录。请保留原来的 TomatoStudyRoom.Data 文件夹。首次升级会自动备份旧存档。</p>
+<p>记录只保存在本地。默认目录为 %LOCALAPPDATA%&#92;TomatoStudyRoom，程序旁已有 TomatoStudyRoom.Data 时优先使用它。在设置里可以打开存档目录，或导出一份备份。</p></details>
+<details class="qt-stop"><summary style="cursor:pointer;font-weight:600">核对 Windows 压缩包的 SHA-256</summary>
+<p style="word-break:break-all;font-family:monospace">{tomato_sha}</p></details>
+{clap_widget('tools/tomato')}
+</article>''',tomato['summary'],tab='tools/')
+
 page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
 {reading_actions(quicktype, '../', '全部工具')}
 <div class="qt-intro"><div>
