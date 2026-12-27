@@ -66,7 +66,7 @@ function portrait(button) {
   assert.ok(face.className.split(' ').includes('sj-face'));
   return JSON.stringify([face.src, face.style, face.draws, face.children.map(c => [c.src,c.style])]);
 }
-const primary = 'https://shuijing.win', secondary = 'https://backup.example';
+const primary = 'https://shuijing.win', secondary = 'https://shuijing-comments-edge.pages.dev';
 function page(topic, hasBackup = false, local = new Map()) {
   const window = new EventTarget(), document = new EventTarget();
   window.location = new URL(primary);
@@ -84,7 +84,7 @@ function page(topic, hasBackup = false, local = new Map()) {
   login.textContent = 'GitHub 登录';
   login.hidden = panel.hidden = undo.hidden = true;
   area.dataset = {topic,api:'/api/comments',portraits:'portraits.webp',extras:'extras.webp',anime:'anime.webp',special:'special.webp',ownerAvatar:'owner.webp'};
-  if (hasBackup) area.dataset.secondary = secondary;
+  if (hasBackup) area.dataset.secondary = hasBackup===true ? secondary : hasBackup;
   document.querySelector = key => key === '.comments[data-api]' ? area : null;
   document.createElement = tag => new Element(tag);
   document.createElementNS = (namespaceURI,tag) => Object.assign(new Element(tag),{namespaceURI});
@@ -130,7 +130,7 @@ function page(topic, hasBackup = false, local = new Map()) {
   const crypto = { getRandomValues(a) { a[0] = random += 42; return a; } };
   vm.runInNewContext(source, {window,document,location:window.location,URL,AbortController,Event,FormData,fetch,crypto,
     sessionStorage:storage,localStorage,
-    setTimeout(fn) { timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
+    setTimeout(fn,delay) { fn.delay=delay; timers.add(fn); return fn; }, clearTimeout(fn) { timers.delete(fn); }
   }, {filename:'comments.js'});
   assert.equal(form.hidden,false);
   const reads = calls.filter(c => !c.url.searchParams.has('github'));
@@ -268,6 +268,133 @@ async function checkRoutes(failPrimary) {
   await tick();
   trace();
   console.log('PASS',failPrimary ? 'GET fallback' : 'primary only','one POST to confirmed route, no replay');
+}
+function fireTimer(p,delay){
+  const fn=[...p.timers].find(f=>f.delay===delay);
+  assert.ok(fn,'Missing timer at '+delay);
+  p.timers.delete(fn);
+  fn();
+}
+async function checkSlowRoutes(){
+  const p=page('notes/slow',true);
+  // Ignore cancellation after response headers, as when a parsed body is already queued.
+  let late;
+  p.calls[0].reply(new Promise(resolve=>{late=resolve}));
+  p.message.value='慢线只发一次';
+  p.submit();p.submit();
+  await tick();
+  assert.equal(p.calls.length,1);
+  fireTimer(p,1500);
+  assert.equal(p.calls.length,2);
+  const alternate=p.calls[1];
+  assert.equal(alternate.method,'GET');
+  assert.equal(alternate.url.origin,secondary);
+  assert.equal(p.calls[0].options.signal.aborted,false);
+  const entry={id:12,message:'较早的评论',nickname:'读者',created:Date.now(),avatar:1};
+  alternate.reply({items:[entry],more:true});
+  await tick();
+  assert.equal(p.calls[0].options.signal.aborted,true);
+  assert.equal(alternate.options.signal.aborted,false);
+  const post=p.calls[2];
+  assert.equal(post.method,'POST');
+  assert.equal(post.url.origin,secondary);
+  assert.ok([...p.timers].some(fn=>fn.delay===45000));
+  p.submit();
+  post.reply({item:{...entry,...post.body,id:13}});
+  await tick();
+  late({items:[{...entry,id:14,message:'过期数据'}],more:false});
+  await tick();
+  assert.equal(p.timers.size,0);
+  assert.deepEqual(rowsIn(p.list).map(r=>r.id),['comment-13','comment-12']);
+  assert.equal(p.more.hidden,false);
+  p.more.click();
+  assert.equal(p.calls.at(-1).url.origin,secondary);
+  fireTimer(p,1500);
+  assert.equal(p.calls.at(-1).url.origin,primary);
+  assert.ok(p.calls.slice(-2).every(c=>c.url.searchParams.get('before')==='12'));
+  p.calls.at(-1).reply({error:'稍后再试'},503);
+  await tick();
+  assert.equal(p.more.disabled,true,'A transient error must not cancel a healthy in-flight GET');
+  p.calls.at(-2).reply({items:[],more:false});
+  await tick();
+  assert.equal(p.more.hidden,true);
+  assert.equal(p.calls.filter(c=>c.method==='POST').length,1);
+  p.verifyRoutes();
+
+  const q=page('notes/slow-primary',true);
+  fireTimer(q,1500);
+  q.calls[0].reply({items:[entry],more:false});
+  await tick();
+  assert.equal(q.calls[1].options.signal.aborted,true);
+  assert.equal(q.timers.size,0);
+  assert.equal(q.calls.length,2);
+  rowFor(q,12);
+  q.verifyRoutes();
+  console.log('PASS slow GET: staggered fallback, first valid page wins, stale body ignored, pagination, one slow POST');
+}
+async function checkStaleReads(){
+  for(const success of [true,false]){
+    const p=page('notes/stale-'+success);
+    let late;
+    p.calls[0].reply(new Promise(resolve=>{late=resolve}));
+    p.message.value='刚发布的留言';
+    p.submit();
+    await tick();
+    const write=p.calls[1];
+    assert.equal(write.method,'POST');
+    const item={...write.body,id:50,nickname:'访客',created:Date.now()};
+    if(success)write.reply({item});
+    else fireTimer(p,45000);
+    await tick();
+    assert.equal(p.calls[0].options.signal.aborted,true);
+    if(!success){
+      assert.equal(p.message.value,'刚发布的留言');
+      assert.equal(p.more.disabled,false);
+      p.more.click();
+    }
+    assert.equal(p.calls[2].method,'GET');
+    assert.equal(p.calls[2].url.searchParams.has('before'),false);
+    late({items:[{...item,id:51,message:'旧数据'}],more:false});
+    await tick();
+    assert.equal(p.more.disabled,true,'A stale request must not unlock the active read');
+    assert.doesNotMatch(contents(p.list),/旧数据/);
+    p.calls[2].reply({items:[item],more:false});
+    await tick();
+    rowFor(p,50);
+    assert.equal(p.more.disabled,false);
+    assert.equal(p.calls.length,3);
+    p.verifyRoutes();
+  }
+  console.log('PASS pending GET during write: fresh page after success, retry from newest after timeout, no replay');
+}
+async function checkReadErrors(){
+  const p=page('notes/outage',true);
+  p.calls[0].reply({error:'服务暂时不可用。'},503);
+  await tick();
+  assert.equal(p.calls.length,2);
+  p.calls[1].reply({items:null,more:false});
+  await tick();
+  assert.equal(p.more.hidden,false);
+  assert.equal(p.timers.size,0);
+  p.more.click();
+  p.calls[2].reply({error:'请稍后再试。'},429);
+  await tick();
+  assert.equal(p.calls.length,3);
+  assert.match(p.notice.textContent,/请稍后再试/);
+  assert.equal(p.timers.size,0);
+  p.verifyRoutes();
+  const q=page('notes/blocked','https://untrusted.example',new Map([[key,token]]));
+  q.calls[0].reject(new TypeError('offline'));
+  await tick();
+  request(q,'status').reply({owner:false,login:'reader-1',githubId:321});
+  await tick();
+  q.message.value='只发送到既有服务';
+  q.submit();
+  await tick();
+  assert.equal(q.calls.at(-1).method,'POST');
+  assert.ok(q.calls.every(c=>c.url.origin===primary));
+  q.verifyRoutes();
+  console.log('PASS invalid backup blocked, transient error fallback, rate limit honored, no credential on GET');
 }
 function findClass(root,name) {
   if (root.className?.split(' ').includes(name)) return root;
@@ -681,6 +808,9 @@ async function checkGitHub() {
   await check('notes/tool-zhixu',true);
   await checkRoutes(false);
   await checkRoutes(true);
+  await checkSlowRoutes();
+  await checkStaleReads();
+  await checkReadErrors();
   await checkReplies();
   await checkPagination();
   await checkOwner();

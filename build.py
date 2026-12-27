@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, quote
 from email.utils import format_datetime
 from markdown_it import MarkdownIt
+from media_layout import prepare_images
 from archive import build_archive, strip_signature
 
 src = Path(__file__).resolve().parent
@@ -61,7 +62,7 @@ def put(path, s):
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(s, encoding='utf-8')
 
-for file in ['style.css','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp','quicktype-ui.webp']:
+for file in ['style.css','journal.js','avatar.webp','touch.png','favicon.png','favicon.ico','comments.js','portraits.webp','extras.webp','owner.webp','anime.webp','special.webp','zhixu-pc.webp','zhixu-mobile-quiz.webp','zhixu-mobile-sheet.webp','zhixu-mobile-drawer.webp','quicktype-ui.webp']:
     shutil.copyfile(src/file, out/file)
 if (src/'mp-media').is_dir():
     shutil.copytree(src/'mp-media', out/'mp-media', dirs_exist_ok=True)
@@ -91,7 +92,8 @@ for p in sorted(src.glob('????-??-??-*.md'),reverse=True):
     first_txt=next((re.sub(r'!\[[^\]]*\]\([^)]+\)','',ln).strip() for ln in prose.split('\n') if re.sub(r'!\[[^\]]*\]\([^)]+\)','',ln).strip()), '图文内容')
     line=re.sub(r'[*_`#]|\[([^]]+)\]\([^)]+\)',r'\1',first_txt)
     summary=line[:76]+('…' if len(line)>76 else '')
-    posts.append(dict(title=title,cat=kind,date=str(date),summary=summary,url='notes/'+slug+'/',content=md.render(prose),text=prose))
+    posts.append(dict(title=title,cat=kind,date=str(date),summary=summary,url='notes/'+slug+'/',content=prepare_images(md.render(prose),src,prefix,title),
+                      text=re.sub(r'!\[[^]]*\]\([^)]+\)', ' ', prose),slug=slug))
 posts.insert(0,dict(title='圣诞许愿树',cat='互动',date='2026-12-23',summary='转动圣诞树，拆一颗陌生人的彩蛋，或挂上自己的祝福。',url='christmas/',text='互动 圣诞树 圣诞节 祝福 彩蛋 3D 星空'))
 zhixu = dict(title='知序 · 人工智能概论', cat='工具', date='2026-12-23', url='tools/zhixu/',
              summary='为期末复习做的练习工具。支持 Windows 电脑端与 Android 手机端，九章 380 道题，逐题看解析，集中重做错题。',
@@ -116,7 +118,30 @@ oldposts=[
     ('潍坊一中跨年快乐','newyear.html',''),('爱你贴贴','Love.html','')
 ]
 original = json.loads(strip_signature((legacy/'index.json').read_text('utf-8-sig')))
-search = [{k:p[k] for k in ['title','url','cat','date','text']} for p in posts]
+subjects = {
+    '数学': 'sine-diff-squares daily-math-chem ningbo-math-2023 addition-multiplication-principle',
+    '物理': 'daily-physics-2 physics-olympiad-optics about-semifinals physics-olympiad-39-prelim physics-olympiad-intro-1',
+    '化学': 'crystal-problem-tips hybridization-tips-1 planetary-to-schrodinger-1 daily-math-chem',
+    '语文': 'classical-chinese-essay solar-terms-poems',
+    '地理': 'geography-notes',
+    '杂谈': 'high-school-confusion about-handwriting double-reduction-thoughts',
+    '社务与活动': 'shandong-jiafen zhongkao-jiayou reader-group newyear-blessing-2023 newyear-art-1 reader-surveys call-for-submissions history-collection wechat-mp-qa',
+}
+club_posts = [p for p in posts if p['cat']=='唯我学社']
+for p in club_posts:
+    p['subjects'] = [label for label, slugs in subjects.items() if p['slug'] in slugs.split()]
+search = [{k:p[k] for k in ['title','url','cat','date','text','summary']} for p in posts]
+for entry, p in zip(search, posts):
+    if p.get('subjects'):
+        entry['text'] += ' ' + ' '.join(p['subjects'])
+for label, path, info in [
+    ('唯我学社', 'weiwo/', '公众号文章与原图，按学科和主题浏览。'),
+    ('文章归档', 'archive/', '按年份查找文章、工具和互动作品。'),
+    ('工具', 'tools/', '下载知序与 QuickType。'),
+    ('关于我', 'about/', '关于水镜和这个博客。'),
+    ('旧博客', 'old/', '回到最初的 Shuijing’s Blog。'),
+]:
+    search.append(dict(title=label, url=path, cat='页面', date='', text=info, summary=info))
 for title, path, date in oldposts:
     text=next((q.get('contents','') for q in original if q.get('title','').replace(' ','')==title.split(' · ')[0].replace(' ','')), '')
     search.append(dict(title=title,url='old/'+path,cat='旧博客',date=date,text=text))
@@ -124,7 +149,7 @@ search.append(dict(title='订阅更新',url='subscribe/',cat='订阅',date='',te
 search.append(dict(title='访问足迹',url='visits/',cat='统计',date='',text='访问量 地图 统计 城市 地区 省份 浏览量 世界 中国 页面排行 近七日 趋势'))
 search.append(dict(title='近况 · Now',url='now/',cat='页面',date='2026-12-25',text='近况 now 此刻 最近在做什么 在学 在看 计划 日常 状态'))
 search.append(dict(title='友链 · 邻居',url='friends/',cat='页面',date='',text='友链 友情链接 邻居 独立博客 交换友链 博友圈 开往 十年之约'))
-put('search.js','window.journalData='+json.dumps(search,ensure_ascii=False).replace('<','\\u003c')+';')
+put('search.js','window.journalData='+json.dumps(search,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')+';')
 # Each revision has its own public filename, so an old cached sheet cannot
 # style a newly deployed layout. Keep the originals for older bookmarks.
 def versioned(filename):
@@ -144,12 +169,44 @@ special = versioned('special.webp')
 owner_avatar = versioned('owner.webp')
 # Inline the small stylesheet so a slow round trip never blocks first paint.
 critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('" + prefix + "old/")
-# Bundle the light UI with the document. Search data still loads on demand.
-ui = (src / 'journal.js').read_text('utf-8')
+# Keep first paint independent of the network. Skip styles for absent features.
+css_blocks = re.compile(r'/\* @only (\w+) \*/\n(.*?)/\* @end \*/\n?', re.S)
+def styles_for(path, body, tool):
+    enabled = {'tool': tool, 'comments': 'data-topic=' in body,
+               'reader': 'data-progress' in body, 'club': 'data-kind="唯我学社"' in body,
+               'profile': path in ('now/','friends/')}
+    return css_blocks.sub(lambda m: m[2] if enabled[m[1]] else '', critical_css)
+
+# Cache scripts independently across page turns, without blocking HTML parsing.
+ui_script = versioned('journal.js')
 art = (src / 'pixels.js').read_text('utf-8')
 club_art = (src / 'weiwo.js').read_text('utf-8')
 assert art.count('/* @weiwo */') == 1
-club_bundle = art.replace('/* @weiwo */',club_art)
+# Pixel scenes have top-level entry functions and share the same drawing helpers.
+# Ship only the functions each listing needs. The club catalogue stays self-contained.
+art_head, art_runner = art.split('/* @weiwo */')
+definitions, catalogue = art_head.split('const scenes={')
+shared, *chunks = re.split(r'(?=^function \w+\()',definitions,flags=re.M)
+functions = {chunk.split('(')[0].split()[1]:chunk for chunk in chunks}
+built_art = {}
+def art_for(body):
+    requested = tuple(sorted(set(re.findall(r'data-scene="(\w+)"',body))))
+    if not requested:
+        return ''
+    if requested not in built_art:
+        general = [key for key in requested if key in functions]
+        club = [key for key in requested if key not in functions]
+        for key in club:
+            if f'function {key}(' not in club_art:
+                raise ValueError('Missing pixel scene: ' + key)
+        helpers = [key for key in functions if key not in catalogue.rstrip('};\n ').split(',')]
+        bundled = shared + ''.join(functions[key] for key in helpers+general)
+        bundled += 'const scenes={' + ','.join(general) + '};\n'
+        bundled += (club_art if club else '') + art_runner
+        filename = f'scenes-{zlib.crc32(bundled.encode()):08x}.js'
+        put(filename, bundled)
+        built_art[requested] = filename
+    return built_art[requested]
 # Use the deployment owner so a username change also updates the profile link.
 owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
     r'https://github\.com/([A-Za-z0-9-]+)[\'"]', (legacy/'index.html').read_text('utf-8')
@@ -161,10 +218,11 @@ nav_links=[
     ('<span><span class="nav-long">文章</span>归档</span>','archive/','archive'),
     ('唯我学社','weiwo/','book'),
     ('工具','tools/','tools'),
+    ('旧博客','old/','book'),
     ('近况','now/','now'),
     ('友链','friends/','friends'),
     ('<span>关于<span class="nav-long">我</span></span>','about/','person'),
-    ('旧博客','old/','book'),
+    ('<span>订阅<span class="nav-long">更新</span></span>','subscribe/','rss'),
 ]
 by_year={}
 for p in posts:
@@ -234,7 +292,7 @@ def page(path, heading, body, desc=description,tab=None):
         if any(p['url'].rstrip('/')==topic for p in posts):
             raise ValueError('This article slug is reserved for tool comments')
         body=body.replace('</article>', comments(topic,root)+'</article>',1)
-    page_css = critical_css
+    page_css = styles_for(path, body, tool)
     if path=='subscribe/':
         page_css += '\n' + (src/'subscribe.css').read_text('utf-8')
     if path=='visits/':
@@ -242,12 +300,13 @@ def page(path, heading, body, desc=description,tab=None):
     if 'data-topic=' in body:
         page_css += '\n' + (src / 'emoji.css').read_text('utf-8')
     title=(heading+' · ' if heading else '')+name
-    nav=''
+    primary, more = [], []
     for caption,href,key in nav_links:
         current=' aria-current="page"' if (tab if tab is not None else path)==href else ''
-        nav+=f'<a href="{root+href}"{current}>{icon(key)}{caption}{icon("out") if href=="old/" else ""}</a>'
-    bundle = club_bundle if 'data-kind="唯我学社"' in body else art
-    animations = f'<script>{bundle}</script>' if 'data-scene=' in body else ''
+        links = more if href in ('now/','friends/','about/','subscribe/') else primary
+        links.append(f'<a href="{root+href}"{current}>{icon(key)}{caption}{icon("out") if href=="old/" else ""}</a>')
+    scene_file = art_for(body)
+    animations = f'<script defer src="{root}{scene_file}"></script>' if scene_file else ''
     content=f'''<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -259,25 +318,30 @@ def page(path, heading, body, desc=description,tab=None):
 <link rel="canonical" href="{esc(base)}/{quote(path)}">
 <link rel="alternate" type="application/rss+xml" title="{name}" href="{root}index.xml">
 <script>try{{const t=localStorage.getItem('sj-theme');if(t)document.documentElement.dataset.mode=t}}catch{{}}</script>
+<script defer data-index="{root}{index_script}" src="{root}{ui_script}"></script>
+{animations}
 <style>{page_css}</style>
 </head><body data-root="{root}">
 <a href="#main" class="skip">跳到正文</a>
 <div class="layout">
-<header class="profile">
+<header class="profile{' compact' if path else ''}">
 <a class="brand" href="{root}" aria-label="水镜手记首页"><span class="avatar"><img width="132" height="132" fetchpriority="high" decoding="async" alt="Shuijing" src="{root}{avatar}"></span>
 <span>Shuijing<small>水镜手记</small></span></a>
 <p>你好，我是水镜。写写随笔，整理资料，偶尔做些小工具和小软件，或者其他有意思的东西。</p>
 <div class="socials"><a href="{profile}" aria-label="Shuijing 的 GitHub 主页" title="GitHub" target="_blank" rel="noopener noreferrer">{icon("github")}</a>{site_views if path!='404.html' else ''}</div>
-<nav aria-label="主导航">{nav}<a href="{root}subscribe/"{' aria-current="page"' if path=='subscribe/' else ''}>{icon("rss")}<span>订阅<span class="nav-long">更新</span></span></a></nav>
+<nav aria-label="主导航">{''.join(primary)}
+<button type="button" class="nav-more" aria-expanded="false" aria-controls="more-links" hidden>更多<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.5" d="m3 6 5 5 5-5"/></svg></button>
+<div id="more-links">{''.join(more)}</div></nav>
+<script>(()=>{{const btn=document.querySelector('.nav-more');btn.hidden=false;const toggle=state=>btn.setAttribute('aria-expanded',state);
+btn.onclick=()=>toggle(btn.getAttribute('aria-expanded')!=='true');
+btn.parentNode.addEventListener('keydown',e=>{{if(e.key==='Escape'&&btn.getAttribute('aria-expanded')==='true'){{toggle(false);btn.focus()}}}})}})()</script>
 <div class="tools"><button type="button" id="find" aria-label="搜索文章" title="搜索文章 ( / )">{icon('search')}<span>搜索文章</span></button>
 <button type="button" id="mode" aria-label="切换明暗主题">{icon('moon')}{icon('sun')}<span>切换主题</span></button></div>
 </header>
 <div class="center"><main id="main">{body}</main>
 <footer>© 2022 – {max(p['date'][:4] for p in posts)} Shuijing <span><a href="{root}now/">近况</a>　<a href="{root}friends/">友链</a>　<a href="{root}subscribe/">订阅更新</a>　<a href="{root}index.xml">RSS</a></span></footer></div>
 </div>
-{animations}
-<dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章和旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">{icon('close')}</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
-<script data-index="{root}{index_script}">{ui}</script>
+<dialog id="search" aria-label="搜索文章"><div class="bar">{icon('search')}<input id="query" type="search" aria-label="搜索文章和旧博客" placeholder="搜索文章、工具与旧博客" autocomplete="off" autofocus><button aria-label="关闭搜索" id="close">关闭</button></div><p class="hint" aria-live="polite"></p><div class="hits"></div></dialog>
 </body></html>'''
     put(path if path.endswith('.html') else path+'index.html',content)
 def row(p,root='./'):
@@ -330,15 +394,16 @@ def scene_canvas(scene, w=128, h=96):
 
 def feature(p,root='./'):
     kind=esc(p['cat'])
-    subtitle=esc(p['platform']) if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
+    subtitle=f'<span class="platform">{esc(p["platform"])}</span>' if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
     symbol=icon('download' if 'platform' in p else 'clock')
     reply = f'<a class="comment-link" href="{root}{p["url"]}#comments">评论</a>' if api and ('content' in p or p['cat']=='工具') else ''
     count = f'<span data-reading="{esc(p["url"])}" hidden></span>' if p['cat']=='唯我学社' else ''
     if count:
         subtitle='<span class="read-length">'+subtitle+'</span>'
-    return f'''<article class="feature" data-kind="{kind}">
+    tags = ' '.join(p.get('subjects',[]))
+    return f'''<article class="feature" data-kind="{kind}" data-subjects="{esc(tags)}">
     {illustration(p)}
-    <div class="copy"><span class="tag">{kind}</span>
+    <div class="copy"><span class="tag">{esc(' · '.join(p.get('subjects',[]))) or kind}</span>
     <h2><a class="feature-title" href="{root}{p['url']}">{esc(p['title'])}</a></h2><p>{esc(p['summary'])}</p>
     <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{symbol}{subtitle}{count}{reply}</div></div></article>'''
 def classic(heading,path,date):
@@ -347,14 +412,17 @@ def classic(heading,path,date):
 
 home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{filters()}</div>
 <div class="pieces">{''.join(feature(p) for p in posts[:6])}</div>
+<a class="browse-all" href="./archive/">查看全部文章 {icon('right')}</a>
 </section><section class="classics"><div class="headline"><h2>旧博客精选</h2><a href="./old/">进入旧博客 {icon("out")}</a></div>
 <div class="classic-list">{''.join(classic(*item) for item in oldposts[:3])}</div></section>'''
 page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
 page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
 <div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件。')
-weiwo_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='唯我学社')
-page('weiwo/', '唯我学社', f'''<section><div class="headline"><h1>唯我学社</h1><span>共 {sum(1 for p in posts if p["cat"]=="唯我学社")} 篇</span></div>
+weiwo_cards = ''.join(feature(p,'../') for p in club_posts)
+subject_options = ''.join(f'<option value="{esc(label)}">{esc(label)}</option>' for label in subjects)
+page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>唯我学社</h1><span id="club-count" role="status">共 {len(club_posts)} 篇</span>
+<select id="subject" aria-label="按学科或主题筛选文章" hidden><option value="">全部主题</option>{subject_options}</select></div>
 <div class="pieces">{weiwo_cards}</div></section>''', '原微信公众号「唯我学社」发表的文章与贴图归档，保留全部原文配图。')
 page(quicktype['url'],quicktype['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
 <a class="return" href="../">{icon('back')} 全部工具</a>
@@ -481,10 +549,10 @@ for idx, p in enumerate(article_posts):
     back_href, back_label = ('../../weiwo/', '唯我学社') if p['cat'] == '唯我学社' else ('../../archive/', '文章归档')
     page(p['url'], p['title'], f'''<article class="reading" data-progress><a class="return" href="{back_href}">{icon('back')} {back_label}</a>
 <h1>{esc(p['title'])}</h1><div class="byline"><time datetime="{p['date']}">{p['date'].replace('-','.')}</time><span>{esc(p['cat'])}</span>{page_views}</div>
-<div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{clap_widget(p['url'].strip('/'))}{post_nav}{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'])
+<div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{clap_widget(p['url'].strip('/'))}{post_nav}{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'],tab=back_href.removeprefix('../../'))
 archive='<section class="inside sub"><h1>归档</h1>'
 for year,items in sorted(by_year.items(),reverse=True):
-    archive+=f'<h2 id="y{year}">{year}</h2>'+''.join(row(p,'../') for p in items)
+    archive+=f'<h2 id="y{year}">{year}</h2>'+''.join(row(p,'../') for p in sorted(items,key=lambda item:item['date'],reverse=True))
 archive+=f'<h2>旧博客</h2><a class="oldline" href="../old/">回到最初的 Shuijing’s Blog {icon("out")}</a></section>'
 page('archive/','归档',archive)
 atlas = (src/'visits.html').read_text('utf8')
@@ -551,7 +619,7 @@ friend_items = [
     ('博友圈', 'https://www.boyouquan.com/', '博客人的朋友圈，在这里发现更多用心写作的中文独立博客。', '博', '#1e8a6d', True),
     ('nownownow', 'https://nownownow.com/', 'Derek Sivers 发起的 /now 近况页全球索引，本站近况页的灵感来源。', 'N', '#7b5cd6', True),
     ('旧版 Shuijing’s Blog', '../old/', '2022 年底用 Hugo 与 Tokiwa 主题搭起的最初小站存档。', '旧', '#b8763e', False),
-    ('GitHub · RongyaoLee', profile, '本站源码、知序与 QuickType 等开源小工具的托管主页。', 'G', '#2d3345', True),
+    ('GitHub · Shuijing', profile, '本站源码、知序与 QuickType 等开源小工具的托管主页。', 'G', '#2d3345', True),
 ]
 friends_html = ''.join(
     f'<a class="friend-card" href="{esc(url)}"{" target=\"_blank\" rel=\"noopener noreferrer\"" if ext else ""}>'
@@ -586,7 +654,8 @@ page('friends/','友链',f'''<article class="reading friends-page">
 page('about/','关于',f'''<article class="reading about"><h1>关于水镜</h1>
 <div class="prose"><p>你好，我是 Shuijing。</p>
 <p>2022 年 12 月 21 日，我在这里开了一个博客。</p>
-<p>这里收着一些随笔、整理过的资料和在浏览器里可以把玩的小作品。过去的文章和「唯我学社」也都留着，沿用当年 Hugo 和 Tokiwa 主题的样子。</p>
+<p>这里收着我的随笔、学习资料和一些可以在浏览器里玩的小作品。以前在公众号「<a href="../weiwo/">唯我学社</a>」写的文章和配图也搬了过来，可以按学科查找。</p>
+<p>旧博客保留了当年用 Hugo 和 Tokiwa 主题做的页面。</p>
 <p><a href="../old/">去旧博客看看 {icon('out')}</a></p>
 <hr><p><a href="../now/">近况</a> · <a href="../friends/">友链</a> · <a href="../subscribe/">订阅更新</a> · <a href="../index.xml">RSS</a></p></div></article>''')
 page('404.html','未找到页面',f'<div class="reading"><h1>没有找到这一页</h1><p class="prose">也许它还留在<a href="{prefix}old/">旧博客</a>里。</p><a class="return" href="{prefix}">{icon("back")} 回到首页</a></div>')

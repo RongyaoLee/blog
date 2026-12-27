@@ -28,30 +28,140 @@
         item.hidden=Boolean(option.dataset.filter && item.dataset.kind!==option.dataset.filter);
     });
   }
+  const subject = $('#subject');
+  if(subject){
+    const cards = [...document.querySelectorAll('[data-subjects]')];
+    const applySubject = () => {
+      const active = subject.value;
+      let count=0;
+      for(const card of cards){
+        card.hidden=Boolean(active && !card.dataset.subjects.split(' ').includes(active));
+        if(!card.hidden) count++;
+      }
+      $('#club-count').textContent='共 '+count+' 篇';
+    };
+    const restoreSubject = () => {
+      subject.value=new URL(location.href).searchParams.get('subject') || '';
+      if(subject.selectedIndex<0) subject.selectedIndex=0;
+      applySubject();
+    };
+    subject.addEventListener('change',()=>{
+      applySubject();
+      const url = new URL(location.href);
+      if(subject.value) url.searchParams.set('subject',subject.value);
+      else url.searchParams.delete('subject');
+      try { history.replaceState(history.state,'',url) } catch {}
+    });
+    restoreSubject();
+    window.addEventListener('pageshow',restoreSubject);
+    subject.hidden=false;
+  }
   const dialog = $('#search'), input = $('#query'), hits = $('.hits');
-  const indexUrl = document.currentScript.dataset.index;
-  const hint = $('.hint');
-  let loading = false;
-  const clean = s => s.normalize('NFKC').replace(/\s/g,'').toLowerCase();
-  function results() {
-    const entries = window.journalData;
-    if (!Array.isArray(entries)) return;
-    const term=clean(input.value);
-    const matches=entries.filter(p => !term || clean(p.title+p.cat+p.date+p.text).includes(term));
-    hint.textContent=term ? (matches.length ? '找到 '+matches.length+' 条结果' : '没有找到相关文章，试试别的词。') : '文章与旧站存档';
-    hits.replaceChildren(...matches.map(p => {
-      const a=document.createElement('a'), tag=document.createElement('small');
-      a.href=document.body.dataset.root+p.url;
-      a.textContent=p.title;
-      tag.textContent=p.cat;
-      a.append(tag);
+  const indexUrl = document.currentScript.dataset.index, hint = $('.hint');
+  let loading = false, composing = false, catalogue;
+  input.maxLength = 120;
+  input.placeholder = '搜索文章、工具与旧博客';
+  input.setAttribute('enterkeyhint','search');
+
+  // Preserve original typography while matching case, width and spacing variants.
+  const fold = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+  function field(s){
+    const raw = String(s || '').replace(/\s+/g,' ').trim();
+    let key = '', offset = 0;
+    const at = [];
+    for(const ch of raw){
+      const part = fold(ch);
+      for(let i=0;i<part.length;i++) at.push(offset);
+      key += part;
+      offset += ch.length;
+    }
+    at.push(raw.length);
+    return {raw,key,at};
+  }
+  function article(p){
+    if(!p?.title || typeof p.url!=='string' || !/^[\p{L}\d_-][\p{L}\d._/-]*$/u.test(p.url) ||
+      p.url.split('/').includes('..')) return null;
+    const plain = String(p.text || '').replace(/!\[[^\]]*\]\([^)]*\)/g,' ')
+      .replace(/\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/^\s*[#>]+\s*/gm,'').replace(/\*{2}|__|\x60/g,'');
+    const body = field(plain);
+    return {
+      title:field(p.title), meta:field([p.cat,p.date].filter(Boolean).join(' · ')),
+      url:p.url, body, summary:p.summary ? field(p.summary) : p.url.startsWith('notes/') || p.cat==='旧博客' ? body : null
+    };
+  }
+  // All terms must match, but they need not be adjacent or in the same field.
+  function rank(item,words){
+    if(!words.length) return 0;
+    const {title,body,meta,summary} = item;
+    let score = 0;
+    for(const word of words){
+      if(title.key.includes(word)) score += 20;
+      else if(meta.key.includes(word)) score += 5;
+      else if(!body.key.includes(word) && !summary?.key.includes(word)) return -1;
+    }
+    const phrase = words.join('');
+    if(title.key===phrase) score += 100;
+    else if(title.key.startsWith(phrase)) score += 10;
+    else if(title.key.includes(phrase)) score += 8;
+    return score;
+  }
+  function marked(tag,f,words,excerpt=false){
+    const el = document.createElement(tag);
+    const {raw,key,at}=f;
+    let lo=0,hi=raw.length;
+    if(excerpt){
+      const first=Math.min(...words.map(w=>key.indexOf(w)).filter(i=>i>=0));
+      lo=Math.max(0,Math.min(raw.length-54,(at[first]||0)-12));
+      hi=Math.min(raw.length,lo+54);
+      if(lo && /[\uDC00-\uDFFF]/.test(raw[lo])) lo--;
+      if(hi<raw.length && /[\uDC00-\uDFFF]/.test(raw[hi])) hi++;
+      if(lo) el.append('…');
+    }
+    let pos=lo;
+    const spans=[];
+    for(const w of words){
+      let i=key.indexOf(w);
+      while(i>=0 && at[i]<hi){
+        if(at[i+w.length]>lo) spans.push([at[i],at[i+w.length]]);
+        i=key.indexOf(w,i+w.length);
+      }
+    }
+    spans.sort((a,b)=>a[0]-b[0] || b[1]-a[1]);
+    for(const [start,end] of spans){
+      if(end<=pos) continue;
+      if(pos<start) el.append(raw.slice(pos,start));
+      const mark=document.createElement('mark');
+      mark.textContent=raw.slice(Math.max(start,pos),Math.min(end,hi));
+      el.append(mark);
+      pos=end;
+    }
+    if(pos<hi) el.append(raw.slice(pos,hi));
+    if(hi<raw.length) el.append('…');
+    return el;
+  }
+  function results(){
+    if(composing || !Array.isArray(window.journalData)) return;
+    if(!catalogue) catalogue=window.journalData.map(article).filter(Boolean);
+    const words=[...new Set(input.value.trim().split(/\s+/).map(fold).filter(Boolean))];
+    const matches=catalogue.map(item=>({item,score:rank(item,words)}))
+      .filter(r=>r.score>=0).sort((a,b)=>b.score-a.score);
+    hint.textContent=words.length ? (matches.length ? '找到 '+matches.length+' 条结果' : '没有找到结果，试试更短的关键词。') : '用空格分开多个关键词，可同时搜索标题和正文';
+    hits.replaceChildren(...matches.map(({item})=>{
+      const a=document.createElement('a');
+      a.href=document.body.dataset.root+item.url;
+      a.append(marked('strong',item.title,words),marked('small',item.meta,words));
+      if(words.length){
+        const detail=words.filter(w=>!item.title.key.includes(w)&&!item.meta.key.includes(w));
+        const context=detail.some(w=>item.body.key.includes(w)) ? item.body : item.summary;
+        if(context?.raw && context.key!==item.title.key) a.append(marked('span',context,words,true));
+      }
       return a;
     }));
     hits.scrollTop=0;
   }
-  function loadIndex() {
-    if (Array.isArray(window.journalData)) return results();
-    if (loading) return;
+  function loadIndex(){
+    if(Array.isArray(window.journalData)) return results();
+    if(loading) return;
     loading = true;
     hint.textContent = '正在加载文章索引…';
     hits.replaceChildren();
@@ -60,8 +170,8 @@
     script.onload = script.onerror = () => {
       script.remove();
       loading = false;
-      if (!dialog.open) return;
-      if (Array.isArray(window.journalData)) return results();
+      if(!dialog.open) return;
+      if(Array.isArray(window.journalData)) return results();
       hint.textContent = '文章索引加载失败。';
       const retry = document.createElement('button');
       retry.type = 'button';
@@ -71,127 +181,275 @@
     };
     document.head.append(script);
   }
+  const viewport = window.visualViewport;
+  function fitSearch(){
+    if(!viewport || !dialog.open) return;
+    dialog.style.setProperty('--search-vh',viewport.height+'px');
+    dialog.style.setProperty('--search-y',viewport.offsetTop+'px');
+  }
   const open=()=>{
+    composing=false;
     input.value='';
     dialog.showModal();
     input.focus();
+    fitSearch();
+    viewport?.addEventListener('resize',fitSearch);
+    viewport?.addEventListener('scroll',fitSearch);
     loadIndex();
   };
   $('#find').onclick=open;
   $('#close').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{
+    viewport?.removeEventListener('resize',fitSearch);
+    viewport?.removeEventListener('scroll',fitSearch);
+  });
   dialog.addEventListener('click',e=>{
     const r=dialog.getBoundingClientRect();
-    if (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) dialog.close();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) dialog.close();
   });
-  input.addEventListener('input',results);
+  input.addEventListener('compositionstart',()=>{composing=true});
+  input.addEventListener('compositionend',()=>{composing=false;results()});
+  input.addEventListener('input',e=>{if(!e.isComposing) results()});
   input.addEventListener('keydown',e=>{
-    if(e.isComposing) return;
-    if(e.key==='Enter') hits.firstElementChild?.click();
-    if(e.key==='ArrowDown') {e.preventDefault(); hits.firstElementChild?.focus()}
+    if(composing || e.isComposing || e.keyCode===229) return;
+    if(e.key==='Enter'){e.preventDefault();hits.firstElementChild?.click()}
+    if(e.key==='ArrowDown'){e.preventDefault();hits.firstElementChild?.focus()}
   });
   hits.addEventListener('keydown',e=>{
-    if(e.key==='ArrowDown') {e.preventDefault();e.target.nextElementSibling?.focus()}
-    if(e.key==='ArrowUp') {e.preventDefault();(e.target.previousElementSibling||input).focus()}
+    if(e.key==='ArrowDown'){e.preventDefault();e.target.nextElementSibling?.focus()}
+    if(e.key==='ArrowUp'){e.preventDefault();(e.target.previousElementSibling||input).focus()}
   });
   document.addEventListener('keydown',e=>{
-    if(dialog.open||document.querySelector('dialog[open]')||e.isComposing||e.target.closest('textarea,input,[contenteditable]')) return;
+    if(dialog.open||document.querySelector('dialog[open]')||e.isComposing||e.target.closest('textarea,input,select,[contenteditable]')) return;
     if((e.key==='/'&&!e.ctrlKey&&!e.metaKey&&!e.altKey)||((e.ctrlKey||e.metaKey)&&e.key==='k')){
       e.preventDefault();open();
     }
   });
 
-  // Top reading progress bar on article & tool guide pages.
+  // Top reading progress bar. End at the last paragraph, before reactions and replies.
   const reading = $('article.reading[data-progress]');
   if (reading) {
-    const bar = document.createElement('div');
+    const prose = reading.querySelector('.prose');
+    const boundary = reading.querySelector('.sj-clap-wrap, .comments');
+    const bar = document.createElement('div'), fill = document.createElement('span');
     bar.className = 'read-bar';
     bar.setAttribute('aria-hidden', 'true');
-    const fill = document.createElement('span');
     bar.append(fill);
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.hidden = true;
+    back.className = 'sj-back-top';
+    back.setAttribute('aria-label', '回到顶部');
+    back.title = '回到顶部';
+    back.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14m-7 16V8m-6 6 6-6 6 6"/></svg>';
+    back.onclick = () => {
+      reading.querySelector('.return')?.focus({preventScroll:true});
+      window.scrollTo({top:0,behavior:reduced.matches?'instant':'smooth'});
+    };
     document.body.prepend(bar);
+    document.body.append(back);
     let raf = 0;
     const sync = () => {
       raf = 0;
-      const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const ratio = max > 120 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-      bar.classList.toggle('active', ratio > 0.01);
+      const rect = reading.getBoundingClientRect();
+      const end = prose ? prose.getBoundingClientRect().bottom :
+        (boundary ? boundary.getBoundingClientRect().top : rect.bottom);
+      const range = end - rect.top - window.innerHeight;
+      const ratio = range > 0 ? Math.max(0, Math.min(1, -rect.top / range)) : 0;
+      bar.classList.toggle('active', ratio > .001);
       fill.style.transform = 'scaleX(' + ratio.toFixed(4) + ')';
+      // Only use the spare desktop gutter. Keep every pixel of narrow articles usable.
+      back.hidden = root.clientWidth - rect.right < 64 || -rect.top < window.innerHeight;
     };
     const queue = () => { if (!raf) raf = requestAnimationFrame(sync); };
-    window.addEventListener('scroll', queue, { passive: true });
-    window.addEventListener('resize', queue, { passive: true });
+    window.addEventListener('scroll',queue,{passive:true});
+    window.addEventListener('resize',queue,{passive:true});
+    window.addEventListener('pageshow',queue);
+    reading.addEventListener('load',queue,true);
+    if (window.ResizeObserver) {
+      const observer = new ResizeObserver(queue);
+      observer.observe(reading);
+      if (prose) observer.observe(prose);
+    }
     sync();
   }
 
-  // Zero-dependency click-to-zoom image lightbox for prose & tool screenshots.
-  const zoomImgs = [...document.querySelectorAll('.prose img, .zhixu-gallery img, .qt-shot img')];
+  // An image has a fitted size, then a user-controlled scale and translation.
+  // Coordinates are measured from the centre of the stage, in CSS pixels.
+  const zoomImgs = [...document.querySelectorAll('.prose img, .zhixu-gallery img, .qt-shot img')]
+    .filter(img => !img.closest('a,button'));
   if (zoomImgs.length) {
-    let lb, lbImg, lbCap, lbCount, lbPrev, lbNext, cur = 0, touchX = 0;
-    const captionFor = img => {
-      const fig = img.closest('figure');
-      const fc = fig ? fig.querySelector('figcaption') : null;
-      return (fc && fc.textContent.trim()) || img.alt || '';
-    };
-    const render = idx => {
-      cur = (idx + zoomImgs.length) % zoomImgs.length;
-      const target = zoomImgs[cur];
-      lbImg.src = target.currentSrc || target.src;
-      lbImg.alt = target.alt || '';
-      const cap = captionFor(target);
-      lbCap.textContent = cap;
-      lbCap.hidden = !cap;
-      lbCount.textContent = zoomImgs.length > 1 ? (cur + 1) + ' / ' + zoomImgs.length : '';
-      lbPrev.hidden = lbNext.hidden = zoomImgs.length <= 1;
-    };
-    const ensure = () => {
-      if (lb) return lb;
-      lb = document.createElement('dialog');
+    let viewer;
+    function createViewer() {
+      const lb = document.createElement('dialog');
       lb.className = 'sj-lightbox';
-      lb.setAttribute('aria-label', '图片预览');
+      lb.setAttribute('aria-label','图片预览');
       lb.innerHTML =
-        '<div class="sj-lb-top"><span class="sj-lb-count"></span><button type="button" class="sj-lb-close" aria-label="关闭预览">×</button></div>' +
-        '<div class="sj-lb-stage">' +
-        '<button type="button" class="sj-lb-nav sj-lb-prev" aria-label="上一张">‹</button>' +
-        '<img class="sj-lb-img" alt="">' +
-        '<button type="button" class="sj-lb-nav sj-lb-next" aria-label="下一张">›</button>' +
-        '</div>' +
-        '<p class="sj-lb-cap"></p>';
+        '<div class="sj-lb-top"><span class="sj-lb-count" aria-live="polite"></span>' +
+        '<div class="sj-lb-scale"><button type="button" aria-label="缩小图片">−</button>' +
+        '<button type="button" aria-label="适应屏幕" title="适应屏幕">100%</button>' +
+        '<button type="button" aria-label="放大图片">+</button></div>' +
+        '<button type="button" autofocus class="sj-lb-close" aria-label="关闭预览">×</button></div>' +
+        '<div class="sj-lb-stage"><img class="sj-lb-img" draggable="false" alt="">' +
+        '<span class="sj-lb-status" role="status"></span></div>' +
+        '<div class="sj-lb-bottom"><button type="button" class="sj-lb-nav sj-lb-prev" aria-label="上一张">‹</button>' +
+        '<p class="sj-lb-cap"></p><button type="button" class="sj-lb-nav sj-lb-next" aria-label="下一张">›</button></div>';
       document.body.append(lb);
-      lbImg = lb.querySelector('.sj-lb-img');
-      lbCap = lb.querySelector('.sj-lb-cap');
-      lbCount = lb.querySelector('.sj-lb-count');
-      lbPrev = lb.querySelector('.sj-lb-prev');
-      lbNext = lb.querySelector('.sj-lb-next');
-      lb.querySelector('.sj-lb-close').onclick = () => lb.close();
-      lbPrev.onclick = () => render(cur - 1);
-      lbNext.onclick = () => render(cur + 1);
-      lb.addEventListener('click', e => {
-        if (e.target === lb || e.target.classList.contains('sj-lb-stage')) lb.close();
+      const part = name => lb.querySelector('.sj-lb-'+name);
+      const stage = part('stage'), image = part('img'), caption = part('cap');
+      const [minus,fit,plus] = part('scale').querySelectorAll('button');
+      const status = part('status'), prev = part('prev'), next = part('next');
+      const pointers = new Map();
+      let index = 0, scale = 1, x = 0, y = 0, w = 0, h = 0, limit = 8;
+      let start, moved, multi, lastTap;
+      const clamp = (p,bound) => Math.max(-bound,Math.min(bound,p));
+      function paint() {
+        x = clamp(x, Math.max(0,(w*scale-stage.clientWidth)/2));
+        y = clamp(y, Math.max(0,(h*scale-stage.clientHeight)/2));
+        image.style.transform = 'translate('+x+'px,'+y+'px) scale('+scale+')';
+        stage.classList.toggle('is-zoomed',scale > 1);
+        fit.textContent = Math.round(scale*100)+'%';
+        minus.disabled = scale <= 1;
+        plus.disabled = !w || scale >= limit;
+      }
+      function resize() {
+        if (!lb.open || !image.complete || !image.naturalWidth) return;
+        const factor = Math.min(1,(stage.clientWidth-12)/image.naturalWidth,
+          (stage.clientHeight-8)/image.naturalHeight);
+        if (factor <= 0) return;
+        w = image.naturalWidth*factor; h = image.naturalHeight*factor;
+        image.style.width = w+'px'; image.style.height = h+'px';
+        // Long question sheets may need more than 8× to reach native resolution.
+        limit = Math.max(8,Math.ceil(1/factor));
+        scale = Math.min(scale,limit);
+        status.hidden = true;
+        image.hidden = false;
+        paint();
+      }
+      function zoom(value,from=[0,0],to=from) {
+        if (!w) return;
+        const z = Math.max(1,Math.min(limit,value));
+        x = to[0] - (from[0]-x)*z/scale;
+        y = to[1] - (from[1]-y)*z/scale;
+        scale = z;
+        paint();
+      }
+      function resetPointers() {
+        pointers.clear();
+        lastTap = start = null;
+        stage.classList.remove('dragging');
+      }
+      function render(i) {
+        index = (i+zoomImgs.length)%zoomImgs.length;
+        const img = zoomImgs[index];
+        resetPointers();
+        scale = 1; x = y = w = h = 0;
+        image.hidden = true;
+        status.textContent = '正在加载图片…';
+        status.hidden = false;
+        part('count').textContent = (index+1)+' / '+zoomImgs.length;
+        prev.hidden = next.hidden = zoomImgs.length===1;
+        image.alt = img.alt || '';
+        caption.textContent = !image.alt || /^插?图(片)?\s*\d*$/.test(image.alt)
+          ? '双击放大，拖动查看' : image.alt;
+        image.src = img.currentSrc || img.src;
+        paint();
+        resize();
+      }
+      image.onload = resize;
+      image.onerror = () => {status.textContent = '图片未能加载，请关闭后重试。'};
+      if (window.ResizeObserver) new ResizeObserver(resize).observe(stage);
+      else window.addEventListener('resize',resize);
+      lb.addEventListener('close',resetPointers);
+      part('close').onclick = () => lb.close();
+      prev.onclick = () => render(index-1);
+      next.onclick = () => render(index+1);
+      minus.onclick = () => zoom(scale/1.6);
+      plus.onclick = () => zoom(scale*1.6);
+      fit.onclick = () => zoom(1);
+      lb.addEventListener('keydown',e => {
+        if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+        const dir = {ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+        if (e.key==='+' || e.key==='=') zoom(scale*1.6);
+        else if (e.key==='-') zoom(scale/1.6);
+        else if (e.key==='0') zoom(1);
+        else if (dir && scale>1 && !e.shiftKey) {
+          x+=dir[0]*72; y+=dir[1]*72; paint();
+        } else if (dir?.[0] && zoomImgs.length>1) render(index-dir[0]);
+        else return;
+        e.preventDefault();
       });
-      lb.addEventListener('keydown', e => {
-        if (zoomImgs.length <= 1) return;
-        if (e.key === 'ArrowLeft') { e.preventDefault(); render(cur - 1); }
-        if (e.key === 'ArrowRight') { e.preventDefault(); render(cur + 1); }
+      const local = e => {
+        const r = stage.getBoundingClientRect();
+        return [e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2];
+      };
+      const gap = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+      const mid = (a,b) => [(a[0]+b[0])/2,(a[1]+b[1])/2];
+      stage.addEventListener('wheel',e => {
+        if (e.ctrlKey || e.metaKey || scale===1) return;
+        e.preventDefault();
+        const unit = e.deltaMode===1 ? 16 : e.deltaMode===2 ? stage.clientHeight : 1;
+        x-=e.deltaX*unit; y-=e.deltaY*unit; paint();
+      },{passive:false});
+      stage.addEventListener('pointerdown',e => {
+        if (e.button!==0) return;
+        const p = local(e);
+        if (!pointers.size) {
+          start = p;
+          moved = multi = false;
+        } else {
+          multi = true;
+          lastTap = null;
+        }
+        pointers.set(e.pointerId,p);
+        stage.setPointerCapture(e.pointerId);
+        stage.classList.add('dragging');
       });
-      lb.addEventListener('touchstart', e => {
-        if (e.touches.length === 1) touchX = e.touches[0].clientX;
-      }, { passive: true });
-      lb.addEventListener('touchend', e => {
-        if (zoomImgs.length <= 1 || !e.changedTouches.length) return;
-        const dx = e.changedTouches[0].clientX - touchX;
-        if (Math.abs(dx) > 45) render(cur + (dx < 0 ? 1 : -1));
-      }, { passive: true });
-      return lb;
-    };
-    zoomImgs.forEach((img, i) => {
-      img.dataset.zoomable = '';
-      img.tabIndex = 0;
-      img.setAttribute('role', 'button');
-      if (!img.title) img.title = '点击放大查看';
-      const show = () => { ensure(); render(i); lb.showModal(); };
-      img.addEventListener('click', show);
-      img.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(); }
+      stage.addEventListener('pointermove',e => {
+        const old = pointers.get(e.pointerId);
+        if (!old) return;
+        const p = local(e);
+        pointers.set(e.pointerId,p);
+        if (gap(start,p)>6) moved=true;
+        if (pointers.size===2) {
+          const other = [...pointers.values()].find(v=>v!==p);
+          zoom(scale*gap(p,other)/Math.max(1,gap(old,other)),mid(old,other),mid(p,other));
+        } else if (pointers.size===1 && scale>1) {
+          x+=p[0]-old[0]; y+=p[1]-old[1]; paint();
+        }
+      });
+      function end(e) {
+        if (!pointers.delete(e.pointerId)) return;
+        if (e.type!=='pointerup') multi=true;
+        if (pointers.size) return;
+        stage.classList.remove('dragging');
+        if (multi || !start) return;
+        const p=local(e),dx=p[0]-start[0],dy=p[1]-start[1];
+        if (moved || gap(p,start)>6) {
+          lastTap=null;
+          if (scale===1 && zoomImgs.length>1 && Math.abs(dx)>48 && Math.abs(dx)>1.5*Math.abs(dy))
+            render(index+(dx<0?1:-1));
+        } else if (Math.abs(p[0]-x)>w*scale/2 || Math.abs(p[1]-y)>h*scale/2) {
+          lb.close();
+        } else if (lastTap && e.timeStamp-lastTap.time<350 && gap(p,lastTap.p)<25) {
+          zoom(scale>1 ? 1 : Math.max(2,stage.clientWidth/w),p);
+          lastTap=null;
+        } else lastTap={p,time:e.timeStamp};
+      }
+      for (const event of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(event,end);
+      return i => { lb.showModal(); render(i); };
+    }
+    zoomImgs.forEach((img,i) => {
+      img.dataset.zoomable='';
+      img.tabIndex=0;
+      img.setAttribute('role','button');
+      img.setAttribute('aria-haspopup','dialog');
+      img.setAttribute('aria-label','放大查看第 '+(i+1)+' 张图片'+(img.alt?'，'+img.alt:''));
+      if (!img.title) img.title='点击放大查看';
+      const openImage = () => { viewer ||= createViewer(); viewer(i); };
+      img.addEventListener('click',openImage);
+      img.addEventListener('keydown',e => {
+        if (e.key==='Enter' || e.key===' ') { e.preventDefault();openImage(); }
       });
     });
   }

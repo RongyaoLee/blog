@@ -5,7 +5,8 @@ if(!area)return;
 const sameOrigin=area.dataset.api==='/api/comments';
 const endpoint=sameOrigin ? new URL('/api/comments',location.origin) : new URL('/comments',area.dataset.api);
 endpoint.searchParams.set('topic',area.dataset.topic);
-const secondary=sameOrigin && area.dataset.secondary ? new URL('/comments',area.dataset.secondary) : null;
+const backupOrigin='https://shuijing-comments-edge.pages.dev';
+const secondary=sameOrigin && area.dataset.secondary===backupOrigin ? new URL('/comments',backupOrigin) : null;
 if(secondary)secondary.search=endpoint.search;
 let preferred=endpoint;
 
@@ -394,7 +395,7 @@ const tip=form.querySelector('#sj-avatar-tip'), nick=form.elements.nickname;
 const ownerKey='sj:owner:v1', sessionKey='sj:github:v1', records=new Map(), removed=new Set();
 const canLogin=login && area.dataset.ownerAvatar && location.origin==='https://shuijing.win';
 const trusted=url=>(url.origin==='https://shuijing.win'&&url.pathname==='/api/comments') ||
-  (url.origin==='https://shuijing-comments-edge.pages.dev'&&url.pathname==='/comments');
+  (url.origin===backupOrigin&&url.pathname==='/comments');
 const badge=()=>make('span','sj-badge','站主');
 const myBadge=badge();
 const defaultPlaceholder=nick.placeholder;
@@ -464,7 +465,7 @@ function githubRequest(action,body={},session=''){
   const url=new URL(preferred);
   if(!trusted(url))throw new Error();
   url.searchParams.set('github',action);
-  return api(url,body,14000,session);
+  return api(url,body,{session});
 }
 function stopLogin(){
   ++epoch;
@@ -488,7 +489,7 @@ async function signIn(){
     result.textContent=e.messageForReader||'GitHub 登录暂时不可用，你仍可匿名评论。';
   };
   try{
-    if(secondary && reading)await reading.catch(()=>{});
+    if(secondary && reading)await reading.ready.catch(()=>{});
     if(epoch!==run)return;
     const data=await githubRequest('start');
     if(epoch!==run)return;
@@ -535,7 +536,7 @@ async function restoreSession(saved){
   login.textContent='正在登录…';
   send.disabled=true;
   try{
-    if(secondary && reading)await reading.catch(()=>{});
+    if(secondary && reading)await reading.ready.catch(()=>{});
     const answer=await githubRequest('status',{},saved);
     if(epoch===run)setSession(saved,answer);
   }catch(e){
@@ -611,7 +612,7 @@ async function moderate(record,action,button){
   changing=button.disabled=send.disabled=login.disabled=true;
   button.textContent=deleting?'正在删除…':'正在恢复…';
   try{
-    const answer=await api(url,{id},14000,current);
+    const answer=await api(url,{id},{session:current});
     if(!answer.ok)throw new Error();
     if(deleting)removed.add(id);else removed.delete(id);
     record.row.hidden=deleting;
@@ -637,9 +638,8 @@ async function moderate(record,action,button){
   }
 }
 
-async function api(url,body,timeoutMs=14000,session="") {
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),body?22000:timeoutMs);
+async function api(url,body,{session='',controller=new AbortController(),timeoutMs=body?22000:14000}={}) {
+  const timeout=setTimeout(()=>controller.abort(),timeoutMs);
   try {
     const local=sameOrigin && url.origin===endpoint.origin;
     const opt={credentials:'omit',mode:local?'same-origin':'cors',referrerPolicy:'strict-origin',signal:controller.signal,redirect:'error',cache:'no-store'};
@@ -784,31 +784,61 @@ function render(item,prepend=false){
 }
 
 let before=0, retryRead=false, reading;
-// Pick the working path with idempotent reads only. Never resend a POST.
-async function readThread(cursor) {
-  const routes=[preferred];
-  if(secondary)routes.push(preferred===endpoint?secondary:endpoint);
-  for(const route of routes){
-    const url=new URL(route);
-    if(cursor)url.searchParams.set('before',cursor);
-    try{
-      const page=await api(url,null,route===endpoint&&secondary?6500:14000);
-      if(!Array.isArray(page.items)||typeof page.more!=='boolean')throw new Error('Invalid comment response');
-      preferred=route;
-      return page;
-    }catch(error){
-      if(error.messageForReader||route===routes[routes.length-1])throw error;
-    }
+// Race only anonymous GETs. Fast connections make just one request.
+function readThread(cursor) {
+  const pending=new Set();
+  let alternate=secondary && (preferred===endpoint?secondary:endpoint), delay;
+  function stop(){
+    alternate=null;
+    clearTimeout(delay);
+    for(const controller of pending)controller.abort();
   }
+  const ready=new Promise((resolve,reject)=>{
+    function startAlternate(){
+      if(!alternate)return;
+      const route=alternate;
+      alternate=null;
+      clearTimeout(delay);
+      read(route);
+    }
+    async function read(route){
+      const controller=new AbortController();
+      pending.add(controller);
+      try{
+        const url=new URL(route);
+        if(cursor)url.searchParams.set('before',cursor);
+        const page=await api(url,null,{controller});
+        if(!Array.isArray(page.items)||typeof page.more!=='boolean'||
+           (page.parents!=null&&!Array.isArray(page.parents)))throw new Error('Invalid comment response');
+        resolve({route,page});
+      }catch(error){
+        // A rejected topic, invalid cursor or rate limit applies on both routes.
+        if(error.status>=400&&error.status<500)reject(error);
+        else if(alternate)startAlternate();
+        else if(pending.size===1)reject(error);
+      }finally{pending.delete(controller)}
+    }
+    if(alternate)delay=setTimeout(startAlternate,1500);
+    read(preferred);
+  }).finally(stop);
+  return {ready,stop};
+}
+function cancelRead(){
+  if(!reading)return;
+  reading.stop();
+  reading=null;
+  more.disabled=false;
 }
 async function load() {
   if(more.disabled)return;
   more.disabled=true;
   retryRead=false;
   state.textContent='正在读取留言…';
+  const current=reading=readThread(before);
   try {
-    reading=readThread(before);
-    const page=await reading;
+    const {page,route}=await current.ready;
+    if(current!==reading)return;
+    preferred=route;
     for(const item of page.items)render(item);
     for(const item of page.parents||[])render(item);
     if(page.items.length)before=page.items[page.items.length-1].id;
@@ -816,11 +846,12 @@ async function load() {
     more.hidden=!page.more;
     more.textContent='查看更多';
   }catch(err){
+    if(current!==reading)return;
     retryRead=true;
     state.textContent=err.messageForReader||(err.name==='AbortError'?'读取留言超时，请重试。':'无法连接评论服务，请稍后重试。');
     more.textContent='重新加载';
     more.hidden=false;
-  }finally{more.disabled=false;reading=null}
+  }finally{if(current===reading){more.disabled=false;reading=null}}
 }
 more.onclick=load;
 window.addEventListener('online',()=>{if(retryRead)load()});
@@ -838,18 +869,24 @@ form.addEventListener('submit',async e=>{
   send.disabled=shuffle.disabled=browse.disabled=cancelReply.disabled=true;
   result.textContent=parent?'正在回复…':'正在发表…';
   try{
-    if(secondary && reading)await reading.catch(()=>{});
+    if(secondary && reading)await reading.ready.catch(()=>{});
     if(token!==session)throw Object.assign(new Error(),{messageForReader:'身份已变化，请确认后重新发表。'});
-    const {item}=await api(preferred,{...data,avatar:seed},14000,session);
+    const {item}=await api(preferred,{...data,avatar:seed},{session,timeoutMs:45000});
     render(item,true);
     if(draft.value===data.message){draft.value='';replyMode(null);saveDraft();if(!token)newFace()}
     state.textContent='';
     result.textContent=parent?'回复已发表。':'已发表。';
+    // A page requested before this write may still be in flight.
+    if(reading){cancelRead();load()}
     if(parent)records.get(item.id)?.row.scrollIntoView?.({block:'nearest'});
   }catch(err){
     if(err.status===401&&session)revokeLocal(session);
     result.textContent=err.messageForReader||'未收到发表确认，文字已保留。请先重新加载留言，确认后再试。';
-    if(!err.messageForReader){more.hidden=false;more.textContent='重新加载';before=0;retryRead=true}
+    if(!err.messageForReader){
+      cancelRead();
+      state.textContent='';
+      more.hidden=false;more.textContent='重新加载';before=0;retryRead=true;
+    }
   }finally{send.disabled=browse.disabled=cancelReply.disabled=false;shuffle.disabled=Boolean(token)}
 });
 form.hidden=false;

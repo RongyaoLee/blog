@@ -15,7 +15,8 @@ const cityKey=(r,name)=>JSON.stringify([country(r),subdivision(r),name]);
 // World mode does not load the provincial map just to label duplicate names.
 const provinces=new Map('NM内蒙古 XZ西藏 GS甘肃 SC四川 XJ新疆 YN云南 QH青海 HL黑龙江 GD广东 GX广西 HE河北 SN陕西 GZ贵州 HN湖南 JL吉林 HB湖北 AH安徽 JX江西 HA河南 FJ福建 ZJ浙江 SD山东 LN辽宁 CQ重庆 JS江苏 SX山西 NX宁夏 BJ北京 TJ天津 HI海南 TW台湾 SH上海 HK香港 MO澳门'.split(' ').map(s=>[s.slice(0,2),s.slice(2)]));
 const titleOf=new Intl.DisplayNames(['zh-CN'],{type:'region',fallback:'code'});
-const maps={},points={china:{},world:{}},cache={};
+const maps={},cache={},pending={};
+let points=null,needPoints=false,expectedTotal=0;
 const historical={total:sum(historyRows),located:sum(historyRows),regions:historyRows};
 let area='world',data=null,geo=null,active='',cityMode=false,visible=10,rev=0;
 let order=[],designs=[],pathByKey=new Map(),sums=new Map(),list=[],highest=0;
@@ -50,13 +51,42 @@ async function get(url){
     return await r.json();
   }finally{clearTimeout(timer)}
 }
-async function shapes(mode){
-  if(!maps[mode]){
+// Share ongoing requests across tab changes. Never cache a rejected promise.
+function once(key,request){
+  return pending[key]??=request().finally(()=>{delete pending[key]});
+}
+function shapes(mode){
+  return maps[mode]||once(mode,async()=>{
     const m=await get(atlas.dataset[mode]);
     m.names=new Map(m.regions.map(p=>[p.id,p.name]));
     maps[mode]=m;
-  }
-  return maps[mode];
+    return m;
+  });
+}
+function liveStats(refresh=false){
+  if(!refresh&&cache.live)return Promise.resolve(cache.live);
+  return once('live',async()=>{
+    const result=await get('/api/comments?views=map');
+    if(!Array.isArray(result.regions)||sum(result.regions)!==result.total)throw Error('bad counters');
+    if(!cache.live||result.total>=cache.live.total)cache.live=result;
+    return cache.live;
+  });
+}
+function loadPoints(){
+  return once('points',async()=>{
+    try{
+      const p=await get(atlas.dataset.points);
+      if(!p?.china||!p.world)throw Error('bad city points');
+      points=p;
+    }catch{
+      if(geo&&needPoints){
+        error.hidden=false;
+        error.querySelector('span').textContent='城市坐标加载失败，仍可查看城市排行。';
+      }
+      return;
+    }
+    if(geo&&needPoints)showList();
+  });
 }
 function regroup(rows,byCity){
   const grouped=new Map(),names=new Map();
@@ -76,7 +106,7 @@ function regroup(rows,byCity){
       grouped.set(key,g);
     }
     g.count+=r.count;
-    if(r.city && byCity){
+    if(r.city && byCity && points){
       const key=cn()?c:country(r)+':'+c;
       if(Object.hasOwn(points[area],key))g.point=points[area][key];
     }
@@ -228,6 +258,8 @@ function showRows(){
   $('more').hidden=visible>=list.length;
 }
 function showList(){
+  error.hidden=true;
+  needPoints=false;
   const scope=active?designs.filter(r=>geoKey(r)===active):designs;
   const n=sum(scope),name=active?describe(active):(cn()?'省份和地区':'国家和地区');
   const blank=!n;
@@ -241,6 +273,7 @@ function showList(){
   if(cityMode&&!isPast()&&!blank){
     const known=locationCount(scope);
     msg=known?(active?msg+' · ':'')+'来自 '+fmt(known)+' 个城市':'暂时没有可用的城市信息';
+    if(known&&!points){needPoints=true;loadPoints()}
     if(list.some(x=>x.point))msg+='，点击定位图标可查看城市位置';
   }
   if(isPast())msg=active?msg+' · 历史记录没有城市信息':(cn()?'历史记录未细分内地省份':'历史记录仅按国家和地区汇总');
@@ -317,6 +350,16 @@ function show(){
   drawMap();showList();
 }
 const error=atlas.querySelector('.atlas-error');
+// The counter may finish before the map. Compare the actual totals before
+// refreshing, without resetting the selected region or refetching its shapes.
+async function reconcile(){
+  if(isPast()||!cache.live||expectedTotal<=cache.live.total)return;
+  expectedTotal=0;
+  try{
+    const fresh=await liveStats(true);
+    if(!isPast()){showDetails(fresh);if(geo)show()}
+  }catch{} // Keep the last valid snapshot if a background update fails.
+}
 async function load(){
   const seq=++rev;
   showDetails(isPast()?null:cache.live);
@@ -329,15 +372,12 @@ async function load(){
   land.replaceChildren();$('ranks').replaceChildren();$('rank-info').textContent='';
   for(const id of ['up','drill','cities','more'])$(id).hidden=true;
   try{
-    const stats=isPast()?historical:(cache.live||get('/api/comments?views=map'));
-    await Promise.all([shapes(area),Promise.resolve(stats).then(result=>{
+    const stats=isPast()?null:liveStats().then(result=>{
       if(seq!==rev)return;
-      if(!Array.isArray(result.regions)||sum(result.regions)!==result.total)throw Error('bad counters');
-      if(!isPast()){
-        cache.live=result;
-        showDetails(result);
-      }
-    })]);
+      showDetails(result);
+      reconcile();
+    });
+    await Promise.all([shapes(area),stats]);
     if(seq!==rev)return;
     show();
   }catch{
@@ -352,32 +392,27 @@ $('up').onclick=()=>{active='';cityMode=false;visible=10;scale(1);drawMap();show
 $('cities').onclick=()=>{cityMode=true;visible=10;drawMap();showList()};
 $('more').onclick=()=>{visible+=20;showRows()};
 $('period').onchange=load;
-$('retry').onclick=()=>{delete cache.live;load()};
+$('retry').onclick=()=>{
+  if(geo&&needPoints)showList();
+  else load();
+};
 atlas.querySelectorAll('.scale i').forEach((e,i)=>e.style.backgroundColor=colors[i]);
 if(window.ResizeObserver)new window.ResizeObserver(()=>{
   if(!geo)return;
   drawLabels();
   if(cityMode)markers(list);
 }).observe(land);
-get(atlas.dataset.points).then(p=>{Object.assign(points,p);if(data&&geo&&cityMode)showList()}).catch(()=>{});
-// The page counter is independent. If it completes after the map, reconcile once.
 const total=document.querySelector('[data-count="total"]');
-if(total&&!total.textContent){
-  const onVisit=new MutationObserver(()=>{
-    onVisit.disconnect();
+if(total){
+  function countReady(){
     const hits=Number(total.textContent.replace(/,/g,''));
-    if(isPast()){delete cache.live;return}
-    if(hits>(cache.live?.total??-1)){
-      if(!geo){delete cache.live;load()}
-      else get('/api/comments?views=map').then(fresh=>{
-        if(Array.isArray(fresh.regions)&&sum(fresh.regions)===fresh.total){
-          cache.live=fresh;
-          if(!isPast()){showDetails(fresh);if(geo)show()}
-        }
-      }).catch(()=>{});
-    }
-  });
-  onVisit.observe(total,{childList:true});
+    if(nonnegative(hits)){expectedTotal=hits;reconcile()}
+  }
+  if(total.textContent)countReady();
+  else{
+    const onVisit=new MutationObserver(()=>{onVisit.disconnect();countReady()});
+    onVisit.observe(total,{childList:true});
+  }
 }
 load();
 })();
