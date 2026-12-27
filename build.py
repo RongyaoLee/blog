@@ -125,6 +125,9 @@ tomato = dict(title='番茄自习室 · 像素番茄钟', cat='工具', date='20
               summary='看一列车驶过晚霞，专注 25 或 50 分钟。可全屏，也能缩成桌面小窗，每完成一轮就收获番茄。',
               text='番茄自习室 4.0 像素番茄钟 专注 计时器 休息 置顶 浮窗 自习 全屏 番茄农场 图鉴 学习记录 期末复习 Windows 免安装 下载 Pomodoro')
 posts.insert(0,tomato)
+for entry in posts:
+    if entry['url'] == 'notes/scorebraille/':
+        entry.update(platform='Android · Windows · Web', published='2026-12-27T22:41:00+08:00')
 posts.sort(key=lambda p:(p['date'], p['url']=='notes/scorebraille/'),reverse=True)
 assert len({p['url'] for p in posts}) == len(posts)
 oldposts=[
@@ -660,6 +663,8 @@ for idx, p in enumerate(article_posts):
     )
     post_nav = f'<nav class="post-nav" aria-label="相邻文章">{prev_card}{next_card}</nav>' if (newer or older) else ''
     back_href, back_label = ('../../weiwo/', '唯我学社') if p['cat'] == '唯我学社' else ('../../archive/', '文章归档')
+    if p['cat'] == '工具':
+        back_href, back_label = '../../tools/', '返回工具'
     page(p['url'], p['title'], f'''<article class="reading" data-progress>{reading_actions(p, back_href, back_label)}
 <h1>{esc(p['title'])}</h1><div class="byline"><time datetime="{p['date']}">{p['date'].replace('-','.')}</time><span>{esc(p['cat'])}</span>{page_views}</div>
 <div class="prose">{p['content']}</div><div class="endmark" aria-hidden="true">∗</div>{clap_widget(p['url'].strip('/'))}{post_nav}{comments(p["url"],"../../")}<a class="return" href="../../">{icon("back")} 返回首页</a></article>''',p['summary'],tab=back_href.removeprefix('../../'))
