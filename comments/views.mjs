@@ -1,6 +1,6 @@
 // Only aggregate page views. Never persist visitor identifiers or request headers.
 const pages=new Set([
-  'home','archive/','tools/','about/','subscribe/','old/','visits/',
+  'home','archive/','tools/','about/','subscribe/','old/','visits/','weiwo/','now/','friends/',
   'pixel/','christmas/','fireworks.html',
   'tools/quicktype/','tools/zhixu/'
 ]);
@@ -22,6 +22,14 @@ const locationSchema=`CREATE TABLE IF NOT EXISTS journal_view_places(
   hits INTEGER NOT NULL,
   PRIMARY KEY(country,region,city)
 ) WITHOUT ROWID`;
+const daySchema=`CREATE TABLE IF NOT EXISTS journal_view_days(
+  day INTEGER PRIMARY KEY,
+  hits INTEGER NOT NULL
+)`;
+// The previous counter retained only the last active day's site-wide total.
+// Seed it once, before any visit can roll that counter into the next day.
+const seedDay=`INSERT OR IGNORE INTO journal_view_days(day,hits)
+  SELECT day,daily FROM journal_views WHERE page=''`;
 
 // Use only geo metadata supplied by the edge, never forwarded request headers.
 const numericRegions={
@@ -64,6 +72,23 @@ const increment=`INSERT INTO journal_views(page,hits,day,daily)
 const lookup=`SELECT page,hits,day,daily FROM journal_views WHERE page IN ('',?)`;
 const updatePlace=`INSERT INTO journal_view_places(country,region,city,hits)
   VALUES (?,?,?,1) ON CONFLICT(country,region,city) DO UPDATE SET hits=hits+1`;
+const updateDay=`INSERT INTO journal_view_days(day,hits) VALUES (?,1)
+  ON CONFLICT(day) DO UPDATE SET hits=hits+1`;
+const recentDays=`SELECT day,hits FROM journal_view_days
+  WHERE day BETWEEN ? AND ? OR day=(SELECT min(day) FROM journal_view_days)`;
+
+function trend(day,site,rows=[]){
+  const counts=new Map(rows.map(r=>[r.day,r.hits]));
+  if(site)counts.set(site.day,site.daily);
+  // A missing day is zero only within the period that was actually recorded.
+  const start=Math.min(day,...counts.keys());
+  const daily=Array.from({length:7},(_,i)=>{
+    const d=day-6+i;
+    return {date:new Date(d*86400000).toISOString().slice(0,10),
+      count:counts.get(d)??(d<start?null:0)};
+  });
+  return {today:daily[6].count,daily};
+}
 
 // Bound the city detail returned to a browser. Beyond the most visited cities,
 // fold the long tail into the corresponding region, never discard its hits.
@@ -75,18 +100,22 @@ const breakdown=`WITH ranked AS (
   SELECT country,region,CASE WHEN n<=2048 THEN city ELSE '' END AS label,sum(hits) AS count
   FROM ranked GROUP BY country,region,label
   ORDER BY count DESC,country,region,label`;
-async function mapData(db){
-  const queries=[db.prepare("SELECT hits FROM journal_views WHERE page=''")];
-  if(ready.has(db))queries.push(db.prepare(breakdown));
-  // One D1 snapshot for both sides, including when new visits arrive mid-read.
-  const [site,places]=await db.batch(queries);
-  const total=site.results[0]?.hits??0;
+async function mapData(db,day,notes,hasPlaces){
+  const queries=[db.prepare("SELECT page,hits,day,daily FROM journal_views ORDER BY hits DESC,page")];
+  if(hasPlaces)queries.push(db.prepare(breakdown));
+  if(ready.has(db))queries.push(db.prepare(recentDays).bind(day-6,day));
+  // Read all counters in one D1 snapshot, even when new visits arrive mid-read.
+  const [counters,places,days]=await db.batch(queries);
+  const site=counters.results.find(r=>r.page==='');
+  const total=site?.hits??0;
+  const pages=counters.results.filter(r=>isTrackedPage(r.page,notes))
+    .map(r=>({page:r.page,count:r.hits,today:r.day===day?r.daily:0}));
   const regions=(places?.results??[]).map(({country,region,label:city,count})=>({country,region,city,count}));
   const located=regions.reduce((sum,row)=>sum+row.count,0);
   if(located>total)throw Error('Inconsistent visit counts');
   // Include pre-migration views without assigning them fabricated locations.
   if(total>located)regions.push({country:'',region:'',city:'',count:total-located});
-  return {total,located,regions};
+  return {total,located,regions,pages,...trend(day,site,days?.results)};
 }
 
 function skip(req){
@@ -113,25 +142,29 @@ export async function handleViews(req,env,{params,send,error,readBody}){
       return response;
     }
   }
-  if(!ready.has(db)){
-    if(write){
-      await db.batch([db.prepare(schema),db.prepare(locationSchema)]);
-      ready.add(db);
-    }else{
-      const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('journal_views','journal_view_places')").all();
-      if(!results.some(row=>row.name==='journal_views'))
-        return send(map?{total:0,located:0,regions:[]}:{total:0,today:0,page:0});
-      // A legacy database remains read-only until the next actual visit.
-      if(results.length===2)ready.add(db);
-    }
-  }
-  if(map)return send(await mapData(db));
   // UTC+8 calendar day. A late request from yesterday cannot revert today's count.
   const day=Math.floor((Date.now()+8*3600000)/86400000);
-  // A failed location write rolls back both site and page counters, and vice versa.
+  let hasPlaces=ready.has(db);
+  if(!ready.has(db)){
+    if(write){
+      await db.batch([db.prepare(schema),db.prepare(locationSchema),db.prepare(daySchema),db.prepare(seedDay)]);
+      ready.add(db);
+    }else{
+      const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('journal_views','journal_view_places','journal_view_days')").all();
+      const tables=new Set(results.map(row=>row.name));
+      if(!tables.has('journal_views'))
+        return send(map?{total:0,located:0,regions:[],pages:[],...trend(day)}:{total:0,today:0,page:0});
+      // A legacy database remains read-only until the next actual visit.
+      hasPlaces=tables.has('journal_view_places');
+      if(hasPlaces&&tables.has('journal_view_days'))ready.add(db);
+    }
+  }
+  if(map)return send(await mapData(db,day,env.NOTE_PAGE_KEYS,hasPlaces));
+  // A failed write rolls back the site, page, day and location together.
   const {results}=write?(await db.batch([
     db.prepare(increment).bind(day,page,day),
-    db.prepare(updatePlace).bind(...location(req.cf))
+    db.prepare(updatePlace).bind(...location(req.cf)),
+    db.prepare(updateDay).bind(day)
   ]))[0]:await db.prepare(lookup).bind(page).all();
   if(write&&results.length!==2)return error('此页面暂时无法计数。',503);
   const site=results.find(row=>row.page==='');

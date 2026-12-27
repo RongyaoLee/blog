@@ -8,6 +8,7 @@ import {isTrackedPage} from './views.mjs';
 const origin='https://shuijing.win',url=origin+'/api/comments';
 const backup='https://shuijing-comments-edge.pages.dev/comments';
 const zero={total:0,today:0,page:0};
+const geography=({total,located,regions})=>({total,located,regions});
 function fixture(){
   const db=new DatabaseSync(':memory:');
   const DB={prepare(sql){
@@ -53,7 +54,7 @@ test('first GET never writes, POST increments site and one published page, count
   assert.deepEqual(await read(),zero);
   assert.equal(db.prepare('SELECT count(*) AS n FROM sqlite_master').get().n,0);
   const pages=['home','archive/','tools/','about/','subscribe/','old/','visits/','pixel/','christmas/',
-    'fireworks.html','notes/reopening/','tools/quicktype/','tools/zhixu/'];
+    'fireworks.html','notes/reopening/','tools/quicktype/','tools/zhixu/','weiwo/','now/','friends/'];
   for(const [i,page] of pages.entries()){
     assert.equal(isTrackedPage(page),true);
     const r=await request(page,{headers:{'Content-Length':'0'}});
@@ -83,6 +84,87 @@ test('Beijing midnight resets today only, including a read before the next visit
   assert.deepEqual(await read(),{total:2,today:0,page:1});
   assert.deepEqual(await (await request()).json(),{total:3,today:1,page:2});
   assert.deepEqual(await read('pixel/'),{total:3,today:1,page:0});
+});
+
+test('seven Beijing calendar days distinguish unavailable history and zero days, with cumulative page counts',async t=>{
+  const {request,read,db,env}=fixture();
+  let now=Date.parse('2026-12-30T15:59:59.999Z');
+  t.mock.method(Date,'now',()=>now);
+  env.NOTE_PAGE_KEYS='notes/reopening/,notes/intro/';
+  for(const page of ['home','notes/intro/','weiwo/','weiwo/','old/'])await request(page);
+  now++;
+  await request('home');
+  now+=2*86400000;
+  let map=await read('map');
+  assert.equal(map.today,0);
+  assert.deepEqual(map.daily,[
+    {date:'2026-12-27',count:null},{date:'2026-12-28',count:null},{date:'2026-12-29',count:null},
+    {date:'2026-12-30',count:5},{date:'2026-12-31',count:1},{date:'2027-01-01',count:0},
+    {date:'2027-01-02',count:0}
+  ]);
+  await request('weiwo/');
+  await request('friends/');
+  await request('now/');
+  map=await read('map');
+  assert.equal(map.today,3);
+  assert.equal(map.daily.at(-1).count,3);
+  assert.deepEqual(map.pages,[
+    {page:'weiwo/',count:3,today:1},{page:'home',count:2,today:0},
+    {page:'friends/',count:1,today:1},{page:'notes/intro/',count:1,today:0},
+    {page:'now/',count:1,today:1},{page:'old/',count:1,today:0}
+  ]);
+  assert.equal(map.pages.reduce((n,r)=>n+r.count,0),map.total);
+  assert.equal(map.pages.reduce((n,r)=>n+r.today,0),map.today);
+  assert.deepEqual(Object.keys(db.prepare('SELECT * FROM journal_view_days').get()),['day','hits']);
+  env.NOTE_PAGE_KEYS='notes/reopening/';
+  env.DB={...env.DB};
+  now+=10*86400000;
+  map=await read('map');
+  assert.equal(map.total,9);
+  assert.deepEqual(map.daily.map(r=>r.count),[0,0,0,0,0,0,0]);
+  assert.doesNotMatch(JSON.stringify(map),/notes\/intro|192\.0\.2|Mozilla/);
+});
+
+test('pre-trend database keeps the last site day across midnight and a cold start, without estimating earlier days',async t=>{
+  const {request,read,db,env}=fixture();
+  let now=Date.parse('2026-12-27T15:59:59.999Z');
+  t.mock.method(Date,'now',()=>now);
+  for(const page of ['home','tools/','home'])await request(page,{cf:{country:'CN',city:'Jinan',regionCode:'SD'}});
+  db.exec("DROP TABLE journal_view_days; UPDATE journal_views SET hits=hits+20 WHERE page IN ('','home')");
+  env.DB={...env.DB};
+  const old=await read('map');
+  assert.equal(old.located,3);
+  assert.equal(old.total,23);
+  assert.deepEqual(old.daily.map(r=>r.count),[null,null,null,null,null,null,3]);
+  assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='journal_view_days'").get(),undefined);
+  now++;
+  await Promise.all([request('tools/'),request('home')]);
+  env.DB={...env.DB};
+  await request('weiwo/');
+  const current=await read('map');
+  assert.equal(current.total,26);
+  assert.deepEqual(current.daily.map(r=>r.count),[null,null,null,null,null,3,3]);
+  // An older request can arrive out of order, without resetting today's count.
+  now--;
+  await request('tools/');
+  now++;
+  assert.deepEqual((await read('map')).daily.map(r=>r.count),[null,null,null,null,null,4,3]);
+});
+
+test('same-day migration adds to the original daily counter and a failed daily write rolls back the whole visit',async t=>{
+  const {request,read,db,env}=fixture();
+  let now=Date.parse('2026-12-27T01:00:00Z');
+  t.mock.method(Date,'now',()=>now);
+  await request();
+  db.exec('DROP TABLE journal_view_days');
+  env.DB={...env.DB};
+  await request();
+  const expected=await read('map');
+  db.exec("CREATE TRIGGER block BEFORE UPDATE ON journal_view_days BEGIN SELECT RAISE(ABORT,'private failure'); END");
+  assert.equal((await request('weiwo/')).status,503);
+  assert.deepEqual(await read('map'),expected);
+  now+=86400000;
+  assert.deepEqual((await read('map')).daily.map(r=>r.count),[null,null,null,null,null,2,0]);
 });
 
 test('parallel visits add up and a failed page update never leaves a site increment',async()=>{
@@ -139,19 +221,23 @@ test('robots and preloads only read, independent rate limiter never spends the c
 
 test('uninitialized and pre-map databases are read-only, legacy totals survive the first new visit',async()=>{
   const {db,request,read,limits}=fixture();
-  assert.deepEqual(await read('map'),{total:0,located:0,regions:[]});
+  const empty=await read('map');
+  assert.deepEqual(geography(empty),{total:0,located:0,regions:[]});
+  assert.deepEqual(empty.pages,[]);
+  assert.equal(empty.today,0);
+  assert.deepEqual(empty.daily.map(r=>r.count),[null,null,null,null,null,null,0]);
   assert.equal(db.prepare('SELECT count(*) AS n FROM sqlite_master').get().n,0);
   db.exec(`CREATE TABLE journal_views(page TEXT PRIMARY KEY NOT NULL,hits INTEGER NOT NULL,
     day INTEGER NOT NULL,daily INTEGER NOT NULL) WITHOUT ROWID;
     INSERT INTO journal_views VALUES ('',12,1,2),('home',4,1,1)`);
   const previous={country:'',region:'',city:'',count:12};
-  assert.deepEqual(await read('map'),{total:12,located:0,regions:[previous]});
+  assert.deepEqual(geography(await read('map')),{total:12,located:0,regions:[previous]});
   assert.deepEqual(await read(),{total:12,today:0,page:4});
   assert.equal(db.prepare("SELECT name FROM sqlite_master WHERE name='journal_view_places'").get(),undefined);
   assert.deepEqual(limits,[]);
   const visit=await request('home',{cf:{country:'CN',regionCode:'37',city:'Jinan'}});
   assert.deepEqual(await visit.json(),{total:13,today:1,page:5});
-  assert.deepEqual(await read('map'),{total:13,located:1,regions:[
+  assert.deepEqual(geography(await read('map')),{total:13,located:1,regions:[
     {country:'CN',region:'SD',city:'Jinan',count:1},previous]});
 });
 
@@ -196,7 +282,7 @@ test('unknown geography is counted, untrusted headers and invalid fields are nev
   for(const city of ['192.0.2.5','<script>','unknown','a'.repeat(81),'abc@example.net']){
     await request('home',{cf:{country:'US',regionCode:'SECRET',city}});
   }
-  assert.deepEqual(await read('map'),{total:13,located:5,regions:[
+  assert.deepEqual(geography(await read('map')),{total:13,located:5,regions:[
     {country:'US',region:'',city:'',count:5},{country:'',region:'',city:'',count:8}]});
   assert.equal(db.prepare("SELECT hits FROM journal_view_places WHERE country=''").get().hits,8);
 });
@@ -211,7 +297,7 @@ test('visits/ counts normally but map reads, mismatched queries, bots and prefet
   await request('visits/',{cf,headers:{'User-Agent':'Googlebot'}});
   await request('visits/',{cf,headers:{Purpose:'prefetch'}});
   await request('visits/',{cf:{...cf,botManagement:{verifiedBot:true}}});
-  assert.deepEqual(await read('map'),{total:0,located:0,regions:[]});
+  assert.deepEqual(geography(await read('map')),{total:0,located:0,regions:[]});
   assert.deepEqual(limits,[]);
   assert.deepEqual(await (await request('visits/',{cf})).json(),{total:1,today:1,page:1});
   const secondary=await request('map',{method:'GET',base:backup});
@@ -224,8 +310,8 @@ test('atomic batch rolls back both site and page on geo failure and does not exp
   const {request,db,read}=fixture();
   const cf={country:'US',regionCode:'TX',city:'Austin'};
   await Promise.all(Array.from({length:20},(_,i)=>request(i%2?'tools/':'home',{cf})));
-  const expected={total:20,located:20,regions:[{country:'US',region:'TX',city:'Austin',count:20}]};
-  assert.deepEqual(await read('map'),expected);
+  const expected=await read('map');
+  assert.deepEqual(geography(expected),{total:20,located:20,regions:[{country:'US',region:'TX',city:'Austin',count:20}]});
   db.exec("CREATE TRIGGER block BEFORE UPDATE ON journal_view_places BEGIN SELECT RAISE(ABORT,'internal fault'); END");
   const failure=await request('home',{cf});
   assert.equal(failure.status,503);
