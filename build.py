@@ -935,6 +935,14 @@ score_hashes = {
 }
 distribute_scorebraille(score_folder, score_hashes)
 
+score_folder = Path('downloads/scorebraille/v0.3.4')
+score_hashes = {
+    'ScoreBraille-release.apk': '933bc41fb10f09a080a49a971d14a4a5044568d4181c2d6b473b9a96b1704f6a',
+    'ScoreBraille-web.zip': 'cb6f90d219e1066479f8703c3501b233c266a8618d0f28342226c2c069361e06',
+    'ScoreBraille-win-x64.zip': '54ea1f59f32629c0ce951d30ec0d91f7dfa848f26848f3db1ae07d8fa0cd8a3b',
+}
+distribute_scorebraille(score_folder, score_hashes)
+
 app_dir = out / 'tools' / 'scorebraille'
 app_dir.mkdir(parents=True, exist_ok=True)
 with zipfile.ZipFile(src / score_folder / 'ScoreBraille-web.zip') as bundle:
