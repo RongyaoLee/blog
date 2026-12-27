@@ -1,6 +1,6 @@
 .atlas{--pad:clamp(17px,3vw,28px);--sea:color-mix(in srgb,var(--card) 55%,var(--paper));--land:color-mix(in srgb,var(--soft) 16%,var(--card));font-variant-numeric:tabular-nums}
-.atlas .headline select,.atlas button{font:inherit;color:inherit}
-.atlas .headline select{font-size:14px;background:var(--card);color:var(--soft);padding:7px 10px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
+.atlas select,.atlas button{font:inherit;color:inherit}
+.atlas select{font-size:14px;background:var(--card);color:var(--soft);padding:7px 10px;border:1px solid var(--line);border-radius:9px;cursor:pointer}
 .map-card,.rank-card{background:var(--card);border-radius:17px;box-shadow:0 3px 24px #141c2e06;overflow:hidden}
 .map-card{padding:var(--pad) var(--pad) 18px}
 .atlas-top,.map-base,.map-tabs,.scale,.rank-top,.city-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -49,13 +49,47 @@
 .atlas-note a{text-decoration:underline;text-underline-offset:3px}
 .atlas-error{font-size:13px;color:var(--soft)}.atlas-error button{margin-left:12px}
 @media(max-width:600px){
- .map-card{padding-bottom:14px}.map-tabs button{padding:0 13px}
+ .map-card{padding-bottom:14px}.map-tabs button{padding:0 13px;min-height:40px}
  .atlas-summary,.rank-card p{font-size:12px}
  .map-wrap{margin:0 -9px}#map-stage{aspect-ratio:1.65}.atlas.china #map-stage{aspect-ratio:1.13}
- .map-tools{display:flex;right:4px;bottom:4px}
- .map-tools button{width:30px;min-height:28px}
+ .map-tools{position:static;display:flex;width:max-content;margin:0 6px 6px auto}
+ .map-tools button{width:44px;min-height:42px;font-size:21px}
+ .rank-top button,#more{min-height:42px}
  .map-base{font-size:11px;gap:5px}.scale i{width:10px}
  #ranks .place{grid-template-columns:15px minmax(0,1fr) 20% minmax(32px,auto) 10px;gap:7px}
  .rank-top h2{font-size:16px}.place small{display:block;margin:1px 0 0}
  .rank-card{padding-top:15px}.atlas-top strong{font-size:26px}
+}
+
+#visit-shortcuts{display:flex;align-items:center;gap:22px;margin:-4px 0 16px}
+#visit-shortcuts a{font-size:14px;color:var(--accent);padding:3px 0}
+#visit-shortcuts a::after{content:'↓';margin-left:6px;font-size:12px}
+#trend,#popular{scroll-margin-top:20px}
+#trend .rank-top span{font-size:14px;color:var(--soft)}
+#trend .rank-top strong{font-size:18px;color:var(--accent);margin-inline:3px}
+#visit-days,#top-pages{margin:0;padding:0;list-style:none}
+#visit-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:17px 0 12px}
+#visit-days li{display:flex;align-items:center;justify-content:end;flex-direction:column;gap:6px;font-size:clamp(11px,1vw,13px);height:133px}
+#visit-days b{line-height:1.2;font-weight:550}
+#visit-days i{display:block;min-height:2px;width:clamp(13px,4vw,34px);border-radius:4px 4px 0 0;background:color-mix(in srgb,var(--accent) 52%,var(--card))}
+#visit-days time{color:var(--soft);text-align:center;border-top:1px solid var(--line);width:100%;padding-top:6px}
+#visit-days li:last-child i{background:var(--accent)}
+#visit-days li:last-child :is(b,time){color:var(--accent);font-weight:650}
+#visit-days .unknown b{color:var(--soft)}
+#visit-days .unknown i{background:transparent;border-bottom:1px dashed var(--soft)}
+#trend-note{margin:0;font-size:12px}
+#popular select{font-size:13px;padding:6px;border-radius:8px;background:var(--tint);color:var(--ink);min-height:35px}
+#top-pages li+li{border-top:1px solid var(--line)}
+#top-pages a{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:12px;align-items:center;font-size:14px;padding:12px 0;line-height:1.5;min-height:46px}
+#top-pages a:hover span{color:var(--accent)}
+#top-pages em{font-style:normal;font-size:12px;color:var(--soft)}
+#top-pages b{font-weight:550}
+#top-pages span{position:relative;overflow-wrap:anywhere}
+#top-pages i{display:block;max-width:100%;min-width:3px;margin-top:6px;height:3px;border-radius:2px;background:var(--accent);opacity:.54}
+#more-pages{display:block;margin:10px auto 0;font-size:13px;color:var(--accent)}
+@media(max-width:600px){
+ #popular select{padding-inline:4px;font-size:12px;min-height:38px}
+ #popular .rank-top{gap:6px}
+ #top-pages a{gap:6px;font-size:13px}
+ #visit-shortcuts a{min-height:32px}
 }

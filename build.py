@@ -121,7 +121,7 @@ for title, path, date in oldposts:
     text=next((q.get('contents','') for q in original if q.get('title','').replace(' ','')==title.split(' · ')[0].replace(' ','')), '')
     search.append(dict(title=title,url='old/'+path,cat='旧博客',date=date,text=text))
 search.append(dict(title='订阅更新',url='subscribe/',cat='订阅',date='',text='提醒 订阅 AI 智能体 提示词 DeepSeek ChatGPT Claude RSS'))
-search.append(dict(title='访问足迹',url='visits/',cat='统计',date='',text='访问量 地图 统计 城市 地区 省份 浏览量 世界 中国'))
+search.append(dict(title='访问足迹',url='visits/',cat='统计',date='',text='访问量 地图 统计 城市 地区 省份 浏览量 世界 中国 页面排行 近七日 趋势'))
 search.append(dict(title='近况 · Now',url='now/',cat='页面',date='2026-12-25',text='近况 now 此刻 最近在做什么 在学 在看 计划 日常 状态'))
 search.append(dict(title='友链 · 邻居',url='friends/',cat='页面',date='',text='友链 友情链接 邻居 独立博客 交换友链 博友圈 开往 十年之约'))
 put('search.js','window.journalData='+json.dumps(search,ensure_ascii=False).replace('<','\\u003c')+';')
@@ -147,6 +147,9 @@ critical_css = (src/'style.css').read_text('utf-8').replace("url('old/", "url('"
 # Bundle the light UI with the document. Search data still loads on demand.
 ui = (src / 'journal.js').read_text('utf-8')
 art = (src / 'pixels.js').read_text('utf-8')
+club_art = (src / 'weiwo.js').read_text('utf-8')
+assert art.count('/* @weiwo */') == 1
+club_bundle = art.replace('/* @weiwo */',club_art)
 # Use the deployment owner so a username change also updates the profile link.
 owner = os.environ.get('GITHUB_REPOSITORY_OWNER') or re.search(
     r'https://github\.com/([A-Za-z0-9-]+)[\'"]', (legacy/'index.html').read_text('utf-8')
@@ -243,7 +246,8 @@ def page(path, heading, body, desc=description,tab=None):
     for caption,href,key in nav_links:
         current=' aria-current="page"' if (tab if tab is not None else path)==href else ''
         nav+=f'<a href="{root+href}"{current}>{icon(key)}{caption}{icon("out") if href=="old/" else ""}</a>'
-    animations = f'<script>{art}</script>' if 'data-scene=' in body else ''
+    bundle = club_bundle if 'data-kind="唯我学社"' in body else art
+    animations = f'<script>{bundle}</script>' if 'data-scene=' in body else ''
     content=f'''<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -329,11 +333,14 @@ def feature(p,root='./'):
     subtitle=esc(p['platform']) if 'platform' in p else ('互动网页' if 'content' not in p else f"{1+len(p['text'])//400} 分钟阅读")
     symbol=icon('download' if 'platform' in p else 'clock')
     reply = f'<a class="comment-link" href="{root}{p["url"]}#comments">评论</a>' if api and ('content' in p or p['cat']=='工具') else ''
+    count = f'<span data-reading="{esc(p["url"])}" hidden></span>' if p['cat']=='唯我学社' else ''
+    if count:
+        subtitle='<span class="read-length">'+subtitle+'</span>'
     return f'''<article class="feature" data-kind="{kind}">
     {illustration(p)}
     <div class="copy"><span class="tag">{kind}</span>
     <h2><a class="feature-title" href="{root}{p['url']}">{esc(p['title'])}</a></h2><p>{esc(p['summary'])}</p>
-    <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{symbol}{subtitle}{reply}</div></div></article>'''
+    <div class="details">{icon('calendar')}<time datetime="{p['date']}">{p['date'].replace('-', '.')}</time>{symbol}{subtitle}{count}{reply}</div></div></article>'''
 def classic(heading,path,date):
     preview=illustration({'url':'old/'+path})
     return f'<a class="classic" href="./old/{path}">{preview}<span>{esc(heading)}</span><time datetime="{date}">{date.replace("-", ".")}</time>{icon("out")}</a>'
@@ -481,6 +488,14 @@ for year,items in sorted(by_year.items(),reverse=True):
 archive+=f'<h2>旧博客</h2><a class="oldline" href="../old/">回到最初的 Shuijing’s Blog {icon("out")}</a></section>'
 page('archive/','归档',archive)
 atlas = (src/'visits.html').read_text('utf8')
+# Public page keys map only to known destinations. Keep the reporting label
+# separate for legacy pages, which share one counter.
+titles = {p['url']:[p['title'],p['cat']=='唯我学社'] for p in posts}
+for key,label in [('home','首页'), ('weiwo/','唯我学社'), ('about/','关于我'),
+                  ('tools/','工具'), ('archive/','文章归档'), ('now/','近况'), ('friends/','友链'),
+                  ('subscribe/','订阅更新'), ('visits/','访问足迹'), ('old/','旧博客（全部页面）')]:
+    titles[key]=[label,False]
+atlas=atlas.replace('__TITLES__',esc(json.dumps(titles,ensure_ascii=False,separators=(',',':'))))
 for key,filename in [('LOGIC','visits.js'),('CITIES','visit-cities.js'),('WORLD','visits-world.json'),('CHINA','visits-china.json'),('POINTS','visit-points.json')]:
     data=(src/filename).read_bytes()
     f=Path(filename)
@@ -489,7 +504,7 @@ for key,filename in [('LOGIC','visits.js'),('CITIES','visit-cities.js'),('WORLD'
     (out/'visits'/asset).write_bytes(data)
     atlas=atlas.replace('__'+key+'__',asset)
 atlas=atlas.replace('__CREDITS__',profile+'/blog/blob/main/map-credits.md')
-page('visits/','访问足迹',atlas,'在世界和中国地图上查看水镜手记的访问地区和城市。')
+page('visits/','访问足迹',atlas,'查看水镜手记的访问地图、城市分布、近七日浏览趋势和页面排行。')
 page('now/','近况',f'''<article class="reading now-page">
 <div class="page-hero"><div>
 <h1>近况 · Now</h1>

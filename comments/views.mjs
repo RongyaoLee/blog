@@ -4,7 +4,8 @@ const pages=new Set([
   'pixel/','christmas/','fireworks.html',
   'tools/quicktype/','tools/zhixu/'
 ]);
-export const isTrackedPage=(key,notes='notes/reopening/')=>
+const defaultNotes='notes/reopening/';
+export const isTrackedPage=(key,notes=defaultNotes)=>
   pages.has(key) || (key?.startsWith('notes/') && notes.split(',').includes(key));
 const automation=/bot\b|bot[-_\d]|crawler|spider|slurp|headless|lighthouse|preview|facebookexternalhit|curl\/|wget\/|python-requests/i;
 const prefetch=/prefetch|prerender|preview/i;
@@ -70,6 +71,13 @@ const increment=`INSERT INTO journal_views(page,hits,day,daily)
                WHEN excluded.day=day THEN daily+1 ELSE daily END
   RETURNING page,hits,day,daily`;
 const lookup=`SELECT page,hits,day,daily FROM journal_views WHERE page IN ('',?)`;
+const noteHits=`SELECT page,hits FROM journal_views WHERE page GLOB 'notes/*'`;
+function readings(notes=defaultNotes,rows=[]){
+  const hits=new Map(rows.map(row=>[row.page,row.hits]));
+  // Only the deployed manifest can expose a slug. Unread published notes start at zero.
+  return Object.fromEntries(notes.split(',').filter(key=>/^notes\/[a-z0-9-]+\/$/.test(key))
+    .map(key=>[key,hits.get(key)??0]));
+}
 const updatePlace=`INSERT INTO journal_view_places(country,region,city,hits)
   VALUES (?,?,?,1) ON CONFLICT(country,region,city) DO UPDATE SET hits=hits+1`;
 const updateDay=`INSERT INTO journal_view_days(day,hits) VALUES (?,1)
@@ -126,7 +134,7 @@ function skip(req){
 
 export async function handleViews(req,env,{params,send,error,readBody}){
   const page=params.get('views');
-  const map=page==='map';
+  const map=page==='map',weiwo=page==='weiwo/';
   if([...params].length!==1 || (!map&&!isTrackedPage(page,env.NOTE_PAGE_KEYS)) || req.headers.has('Authorization') ||
      (req.headers.get('Content-Length')??'0')!=='0' || (req.body&&await readBody(req.body)!==''))
     return error('访问量请求无效。');
@@ -152,8 +160,12 @@ export async function handleViews(req,env,{params,send,error,readBody}){
     }else{
       const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('journal_views','journal_view_places','journal_view_days')").all();
       const tables=new Set(results.map(row=>row.name));
-      if(!tables.has('journal_views'))
-        return send(map?{total:0,located:0,regions:[],pages:[],...trend(day)}:{total:0,today:0,page:0});
+      if(!tables.has('journal_views')){
+        if(map)return send({total:0,located:0,regions:[],pages:[],...trend(day)});
+        const empty={total:0,today:0,page:0};
+        if(weiwo)empty.readings=readings(env.NOTE_PAGE_KEYS);
+        return send(empty);
+      }
       // A legacy database remains read-only until the next actual visit.
       hasPlaces=tables.has('journal_view_places');
       if(hasPlaces&&tables.has('journal_view_days'))ready.add(db);
@@ -161,16 +173,22 @@ export async function handleViews(req,env,{params,send,error,readBody}){
   }
   if(map)return send(await mapData(db,day,env.NOTE_PAGE_KEYS,hasPlaces));
   // A failed write rolls back the site, page, day and location together.
-  const {results}=write?(await db.batch([
+  const queries=write?[
     db.prepare(increment).bind(day,page,day),
     db.prepare(updatePlace).bind(...location(req.cf)),
     db.prepare(updateDay).bind(day)
-  ]))[0]:await db.prepare(lookup).bind(page).all();
+  ]:[db.prepare(lookup).bind(page)];
+  // The index gets its note totals in the same batch, without counting a note visit.
+  if(weiwo)queries.push(db.prepare(noteHits));
+  const batch=queries.length>1?await db.batch(queries):[await queries[0].all()];
+  const {results}=batch[0];
   if(write&&results.length!==2)return error('此页面暂时无法计数。',503);
   const site=results.find(row=>row.page==='');
-  return send({
+  const counts={
     total:site?.hits??0,
     today:site?.day===day?site.daily:0,
     page:results.find(row=>row.page===page)?.hits??0
-  });
+  };
+  if(weiwo)counts.readings=readings(env.NOTE_PAGE_KEYS,batch.at(-1).results);
+  return send(counts);
 }

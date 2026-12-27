@@ -9,6 +9,9 @@ function visit({key='tools/quicktype/',origin='https://shuijing.win',ua='Safari/
                 ok=true,data=counts,timeout=false,noUI=false}={}){
   const document=new EventTarget(),calls=[],timers=new Set();
   const output={'[data-views]':[{hidden:true},{hidden:true}]};
+  output['[data-reading]']=['first','zero','missing','negative','invalid'].map(slug=>({
+    hidden:true,dataset:{reading:'notes/'+slug+'/'}
+  }));
   for(const k of Object.keys(counts))output['[data-count="'+k+'"]']=[{},{}];
   Object.assign(document,{
     readyState,currentScript:{dataset:{view:key}},visibilityState:visible?'visible':'hidden',
@@ -45,6 +48,28 @@ test('one same-origin request without cookies or body, then formatted totals and
   assert.ok(output['[data-views]'].every(node=>!node.hidden));
   for(const [key,value] of Object.entries({total:'12,456',today:'1,030',page:'0'})){
     assert.ok(output['[data-count="'+key+'"]'].every(node=>node.textContent===value));
+  }
+});
+test('weiwo only uses its one existing POST or GET, showing real note totals and hiding unknown counts',async()=>{
+  const storage=new Map(),key='weiwo/';
+  const data={...counts,readings:{'notes/first/':1234,'notes/zero/':0,'notes/negative/':-1,'notes/invalid/':'7'}};
+  for(const method of ['POST','GET']){
+    const {calls,output}=visit({storage,key,data});
+    await turn();
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].path,'/api/comments?views=weiwo%2F');
+    assert.equal(calls[0].opts.method,method);
+    const [first,zero,...unknown]=output['[data-reading]'];
+    assert.equal(first.textContent,'1,234 次阅读');
+    assert.equal(zero.textContent,'0 次阅读');
+    assert.equal(first.hidden||zero.hidden,false);
+    assert.ok(unknown.every(x=>x.hidden&&x.textContent===undefined));
+  }
+  for(const args of [{key:'home',data},{key,data:counts},{key,data,ok:false}]){
+    const {calls,output}=visit(args);
+    await turn();
+    assert.equal(calls.length,1);
+    assert.ok(output['[data-reading]'].every(x=>x.hidden));
   }
 });
 test('a cached async script waits for the page before touching the counters',async()=>{

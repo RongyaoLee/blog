@@ -10,6 +10,10 @@ const chinaCodes=new Set(['CN','HK','MO','TW']);
 const country=r=>chinaCodes.has(r.country)?'CN':r.country;
 const province=r=>r.country==='CN'?r.region:r.country;
 const city=r=>window.sjCityName?.(r.country,r.region,r.city)||r.city;
+const subdivision=r=>chinaCodes.has(r.country)?province(r):r.region;
+const cityKey=(r,name)=>JSON.stringify([country(r),subdivision(r),name]);
+// World mode does not load the provincial map just to label duplicate names.
+const provinces=new Map('NM内蒙古 XZ西藏 GS甘肃 SC四川 XJ新疆 YN云南 QH青海 HL黑龙江 GD广东 GX广西 HE河北 SN陕西 GZ贵州 HN湖南 JL吉林 HB湖北 AH安徽 JX江西 HA河南 FJ福建 ZJ浙江 SD山东 LN辽宁 CQ重庆 JS江苏 SX山西 NX宁夏 BJ北京 TJ天津 HI海南 TW台湾 SH上海 HK香港 MO澳门'.split(' ').map(s=>[s.slice(0,2),s.slice(2)]));
 const titleOf=new Intl.DisplayNames(['zh-CN'],{type:'region',fallback:'code'});
 const maps={},points={china:{},world:{}},cache={};
 const historical={total:sum(historyRows),located:sum(historyRows),regions:historyRows};
@@ -55,14 +59,20 @@ async function shapes(mode){
   return maps[mode];
 }
 function regroup(rows,byCity){
-  const grouped=new Map();
+  const grouped=new Map(),names=new Map();
   for(const r of rows){
     const id=geoKey(r),c=city(r),loc=describe(id);
     const name=byCity?(c||'城市未识别'):loc;
-    const key=byCity?JSON.stringify([id,r.region,name]):id;
+    const key=byCity&&c?cityKey(r,c):id;
     let g=grouped.get(key);
     if(!g){
       g={id,name,count:0,sub:byCity?loc:'',point:null};
+      if(byCity&&c){
+        const label=country(r)+':'+c;
+        const same=names.get(label)||[];
+        same.push({g,region:subdivision(r),cn:country(r)==='CN'});
+        names.set(label,same);
+      }
       grouped.set(key,g);
     }
     g.count+=r.count;
@@ -71,10 +81,18 @@ function regroup(rows,byCity){
       if(Object.hasOwn(points[area],key))g.point=points[area][key];
     }
   }
+  for(const same of names.values())if(same.length>1){
+    for(const item of same){
+      const region=(item.cn&&provinces.get(item.region))||item.region||'地区未细分';
+      item.g.name+='（'+region+'）';
+      // A country + name centroid cannot identify which namesake was visited.
+      item.g.point=null;
+    }
+  }
   return [...grouped.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,'zh-CN'));
 }
 function locationCount(rows){
-  return new Set(rows.filter(r=>r.city).map(r=>JSON.stringify([country(r),province(r),city(r)]))).size;
+  return new Set(rows.filter(r=>r.city).map(r=>cityKey(r,city(r)))).size;
 }
 function intensity(n){
   return n?colors[Math.round(4*Math.log1p(n)/Math.log1p(highest))]:'var(--land)';
@@ -89,7 +107,12 @@ function project(){
   $('out').disabled=$('reset').disabled=zoom===1;
   $('in').disabled=zoom>=8;
 }
-function scale(z){zoom=Math.min(8,Math.max(1,z));project()}
+function scale(z,selected){
+  zoom=Math.min(8,Math.max(1,z));project();
+  if(!geo)return;
+  drawLabels();
+  if(cityMode)markers(list,selected);
+}
 $('in').onclick=()=>scale(zoom*1.6);$('out').onclick=()=>scale(zoom/1.6);
 $('reset').onclick=()=>scale(1);
 land.addEventListener('pointerdown',e=>{
@@ -127,7 +150,7 @@ function link(el,id,text,onClick){
 function drawMap(){
   land.replaceChildren();pathByKey.clear();tipText('');
   land.setAttribute('aria-label',cn()?'中国各省区市访问分布':'世界各国家和地区访问分布');
-  const base=shape('g',{}),labels=shape('g',{});land.append(base,labels);
+  const base=shape('g',{});land.append(base,shape('g',{class:'labels'}));
   for(const p of geo.regions){
     const id=regionId(p.id),n=sums.get(id)||0;
     const el=shape('path',{d:p.d,fill:intensity(n),role:'button','aria-label':valueText(id)});
@@ -136,32 +159,44 @@ function drawMap(){
     group.push(el);pathByKey.set(id,group);base.append(el);
     link(el,id,null,()=>select(id));
   }
+  drawLabels();project();highlight(active);
+}
+function drawLabels(){
+  const labels=land.querySelector('.labels');
+  labels.replaceChildren();
   // Place a short label at the centroid of leading regions without collisions.
-  const placed=[];
+  const placed=[],size=Math.max(cn()?24:23,Math.ceil(11*geo.width/(land.clientWidth||geo.width)))/zoom;
   for(const v of order.filter(x=>x.id).slice(0,5)){
     const p=geo.regions.find(p=>p.id===v.id);
-    if((cityMode&&!isPast())||!p||p.x<43||p.y<26||p.x>geo.width-48||
-        placed.some(q=>Math.abs(p.x-q.x)<120&&Math.abs(p.y-q.y)<50))continue;
-    placed.push(p);
     const label=v.name.length<=5?v.name:fmt(v.count);
-    labels.append(svgLabel(p.x,p.y+8,label,cn()?24:23));
+    const half=size*(label.length+.55)/2;
+    if((cityMode&&!isPast())||!p||p.x<half||p.y<size*.7||p.x>geo.width-half||p.y>geo.height-size*.7||
+        placed.some(q=>Math.abs(p.x-q.x)<half+q.half&&Math.abs(p.y-q.y)<size*1.45))continue;
+    placed.push({x:p.x,y:p.y,half});
+    labels.append(svgLabel(p.x,p.y+size*.34,label,size));
   }
-  project();highlight(active);
 }
-function markers(groups){
+function markers(groups,selected){
   land.querySelector('.points')?.remove();
   if(!cityMode||isPast())return;
   const g=shape('g',{class:'points'});land.append(g);
-  for(const x of groups.filter(r=>r.point).slice(0,80).reverse()){
+  const unit=geo.width/(land.clientWidth||geo.width)/zoom;
+  const radius=Math.max((cn()?8:7)/zoom,4.5*unit),placed=[];
+  const candidates=selected?[selected,...groups]:groups;
+  for(const x of candidates){
+    if(!x.point)continue;
     const [px,py]=x.point,label=x.name+' · '+fmt(x.count)+' 次';
-    const dot=shape('circle',{cx:px,cy:py,r:cn()?8:7,role:'button','aria-label':label});
+    if(placed.some(([x,y])=>Math.hypot(x-px,y-py)<2*radius+2*unit))continue;
+    placed.push(x.point);
+    const dot=shape('circle',{cx:px,cy:py,r:radius,role:'button','aria-label':label});
     link(dot,x.id,label,()=>focusCity(x));
     g.append(dot);
+    if(placed.length===80)break;
   }
 }
 function focusCity(x){
   if(x.point){
-    [cx,cy]=x.point;scale(Math.max(zoom,2.4));
+    [cx,cy]=x.point;scale(Math.max(zoom,2.4),x);
     for(const n of land.querySelectorAll('circle'))n.classList.toggle('on',+n.getAttribute('cx')===x.point[0]&&+n.getAttribute('cy')===x.point[1]);
   }
   highlight(x.id,x.name+' · '+fmt(x.count)+' 次');
@@ -214,6 +249,56 @@ function showList(){
   $('map-hint').textContent=active?valueText(active):(cityMode?'圆点表示城市中心位置':isPast()?'点选地区，查看次数':'点选地区，查看城市分布');
   markers(list);showRows();
 }
+// Titles and links are generated from the published catalogue, never from
+// arbitrary request paths. Daily buckets are aligned to midnight in Beijing.
+let catalogue={};
+try{catalogue=JSON.parse($('popular').dataset.titles)}catch{}
+const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+let pageLimit=6;
+function showPages(){
+  const index=$('top-pages'),club=$('page-group').value==='club';
+  const field=$('page-range').value==='today'?'today':'count';
+  const rows=cache.live.pages.filter(r=>Object.hasOwn(catalogue,r.page)&&
+    (!club||catalogue[r.page][1])&&nonnegative(r[field])&&r[field]>0)
+    .sort((a,b)=>b[field]-a[field]||a.page.localeCompare(b.page));
+  index.replaceChildren();
+  for(const [i,r] of rows.slice(0,pageLimit).entries()){
+    const title=catalogue[r.page][0],item=make('li'),link=make('a'),name=make('span','',title);
+    const bar=make('i');bar.style.width=100*r[field]/rows[0][field]+'%';
+    name.append(bar);
+    link.setAttribute('href',r.page==='home'?'../':'../'+r.page);
+    link.append(make('em','',i+1),name,make('b','',fmt(r[field])+' 次'));
+    item.append(link);index.append(item);
+  }
+  const n=rows.reduce((s,r)=>s+r[field],0);
+  $('popular-info').textContent=(field==='today'?'今日':'累计')+(n?
+    (club?'有 '+rows.length+' 篇文章被阅读':'有 '+rows.length+' 个页面被浏览')+'，共 '+fmt(n)+' 次':
+    '暂无浏览记录');
+  $('more-pages').hidden=pageLimit>=rows.length;
+}
+$('page-group').onchange=$('page-range').onchange=()=>{pageLimit=6;showPages()};
+$('more-pages').onclick=()=>{pageLimit+=10;showPages()};
+function showDetails(v){
+  const ok=v&&Array.isArray(v.pages)&&Array.isArray(v.daily)&&v.daily.length===7&&
+    v.daily.every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&(nonnegative(d.count)||d.count===null))&&
+    nonnegative(v.today)&&v.daily[6].count===v.today;
+  for(const id of ['trend','popular','visit-shortcuts'])$(id).hidden=!ok;
+  if(!ok)return;
+  $('visit-today').textContent=fmt(v.today);
+  const peak=Math.max(1,...v.daily.map(d=>d.count)),days=$('visit-days');
+  days.replaceChildren();
+  for(const d of v.daily){
+    const missing=d.count===null,li=make('li',missing?'unknown':''),bar=make('i');
+    const [,month,day]=d.date.split('-'),label=make('time','',Number(month)+'/'+Number(day));
+    label.setAttribute('datetime',d.date);
+    bar.style.height=(missing?0:82*d.count/peak)+'px';
+    li.setAttribute('aria-label',Number(month)+'月'+Number(day)+'日，'+(missing?'无记录':fmt(d.count)+' 次浏览'));
+    li.append(make('b','',missing?'—':fmt(d.count)),bar,label);days.append(li);
+  }
+  $('trend-note').textContent='按北京时间统计，今天的数据仍在更新。'+
+    (v.daily.some(d=>d.count===null)?'「—」表示当天没有留存记录。':'');
+  showPages();
+}
 function show(){
   geo=maps[area];data=isPast()?historical:cache.live;
   if(!geo||!data)return;
@@ -234,6 +319,7 @@ function show(){
 const error=atlas.querySelector('.atlas-error');
 async function load(){
   const seq=++rev;
+  showDetails(isPast()?null:cache.live);
   $('coverage').textContent='正在加载访问数据…';
   $('scope-total').textContent='—';error.hidden=true;
   atlas.classList.toggle('china',cn());
@@ -243,11 +329,16 @@ async function load(){
   land.replaceChildren();$('ranks').replaceChildren();$('rank-info').textContent='';
   for(const id of ['up','drill','cities','more'])$(id).hidden=true;
   try{
-    const raw=await Promise.all([shapes(area), isPast()?historical:(cache.live||get('/api/comments?views=map'))]);
+    const stats=isPast()?historical:(cache.live||get('/api/comments?views=map'));
+    await Promise.all([shapes(area),Promise.resolve(stats).then(result=>{
+      if(seq!==rev)return;
+      if(!Array.isArray(result.regions)||sum(result.regions)!==result.total)throw Error('bad counters');
+      if(!isPast()){
+        cache.live=result;
+        showDetails(result);
+      }
+    })]);
     if(seq!==rev)return;
-    const result=raw[1];
-    if(!Array.isArray(result.regions)||sum(result.regions)!==result.total)throw Error('bad counters');
-    if(!isPast())cache.live=result;
     show();
   }catch{
     if(seq!==rev)return;
@@ -263,6 +354,11 @@ $('more').onclick=()=>{visible+=20;showRows()};
 $('period').onchange=load;
 $('retry').onclick=()=>{delete cache.live;load()};
 atlas.querySelectorAll('.scale i').forEach((e,i)=>e.style.backgroundColor=colors[i]);
+if(window.ResizeObserver)new window.ResizeObserver(()=>{
+  if(!geo)return;
+  drawLabels();
+  if(cityMode)markers(list);
+}).observe(land);
 get(atlas.dataset.points).then(p=>{Object.assign(points,p);if(data&&geo&&cityMode)showList()}).catch(()=>{});
 // The page counter is independent. If it completes after the map, reconcile once.
 const total=document.querySelector('[data-count="total"]');
@@ -270,12 +366,13 @@ if(total&&!total.textContent){
   const onVisit=new MutationObserver(()=>{
     onVisit.disconnect();
     const hits=Number(total.textContent.replace(/,/g,''));
-    if(!isPast()&&hits>(cache.live?.total??-1)){
-      delete cache.live;
-      if(!geo)load();
+    if(isPast()){delete cache.live;return}
+    if(hits>(cache.live?.total??-1)){
+      if(!geo){delete cache.live;load()}
       else get('/api/comments?views=map').then(fresh=>{
         if(Array.isArray(fresh.regions)&&sum(fresh.regions)===fresh.total){
-          cache.live=fresh;if(!isPast()&&geo)show();
+          cache.live=fresh;
+          if(!isPast()){showDetails(fresh);if(geo)show()}
         }
       }).catch(()=>{});
     }

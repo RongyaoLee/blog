@@ -59,7 +59,9 @@ test('first GET never writes, POST increments site and one published page, count
     assert.equal(isTrackedPage(page),true);
     const r=await request(page,{headers:{'Content-Length':'0'}});
     assert.equal(r.status,200);
-    assert.deepEqual(await r.json(),{total:i+1,today:i+1,page:1});
+    const expected={total:i+1,today:i+1,page:1};
+    if(page==='weiwo/')expected.readings={'notes/reopening/':1};
+    assert.deepEqual(await r.json(),expected);
   }
   env.DB={...env.DB};
   const n=pages.length;
@@ -71,6 +73,26 @@ test('first GET never writes, POST increments site and one published page, count
   const rows=db.prepare('SELECT * FROM journal_views').all();
   assert.equal(rows.length,n+1);
   assert.doesNotMatch(JSON.stringify(rows),/192\.0\.2|Mozilla|shuijing\.win/);
+});
+
+test('weiwo index returns only published note totals in its existing visit and never increments note reads',async()=>{
+  const {request,read,env,db,limits}=fixture();
+  env.NOTE_PAGE_KEYS='notes/first/,notes/next/,notes/removed/';
+  assert.deepEqual(await read('weiwo/'),{...zero,readings:{'notes/first/':0,'notes/next/':0,'notes/removed/':0}});
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sqlite_master').get().n,0);
+  for(const key of ['notes/first/','notes/first/','notes/removed/','tools/'])await request(key);
+  env.NOTE_PAGE_KEYS='notes/first/,notes/next/';
+  const readings={'notes/first/':2,'notes/next/':0};
+  assert.deepEqual(await read('weiwo/'),{total:4,today:4,page:0,readings});
+  const response=await request('weiwo/');
+  const expected={total:5,today:5,page:1,readings};
+  assert.deepEqual(await response.json(),expected);
+  assert.deepEqual(await read('weiwo/'),expected);
+  assert.deepEqual(await read('notes/first/'),{total:5,today:5,page:2});
+  assert.deepEqual(await read('notes/next/'),{total:5,today:5,page:0});
+  assert.equal(db.prepare("SELECT hits FROM journal_views WHERE page='notes/next/'").get(),undefined);
+  assert.equal(limits.length,5);
+  assert.equal('readings' in await read('map'),false);
 });
 
 test('Beijing midnight resets today only, including a read before the next visit',async t=>{

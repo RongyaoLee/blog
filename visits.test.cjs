@@ -21,10 +21,13 @@ class El extends EventTarget{
 }
 const ids=Object.fromEntries([...source('visits.html').matchAll(/id="([^"]+)"/g)].map(x=>[x[1],new El()]));
 ids.atlas.dataset=assets;
+ids.popular.dataset={titles:JSON.stringify({'home':['首页',false],'notes/physics/':['物理',true],'old/':['旧博客',false]})};
+const recent={today:1,daily:[null,null,null,0,3,8,1].map((count,i)=>({date:'2026-12-'+(21+i),count})),
+  pages:[{page:'home',count:9,today:0},{page:'notes/physics/',count:3,today:1},{page:'../unknown',count:999,today:999}]};
 const error=new El();error.attrs.class='atlas-error';error.append(new El('span'));ids.atlas.append(error);
 const document={getElementById:k=>ids[k],querySelector:()=>null,createElement:t=>new El(t),createElementNS:(ns,t)=>new El(t)};
 const window={},regions=[['CN','SD','Jinan',4],['CN','SD','Weifang',2],['TW','','Taipei',1],['US','NY','New York',3],['','','',2]].map(([country,region,city,count])=>({country,region,city,count}));
-const fetch=async url=>({ok:true,json:async()=>url==='/api/comments?views=map'?{total:12,located:10,regions}:data[url]});
+const fetch=async url=>({ok:true,json:async()=>url==='/api/comments?views=map'?{total:12,located:10,regions,...recent}:data[url]});
 const ctx={window,document,fetch,setTimeout,clearTimeout,AbortController};
 const tick=()=>new Promise(r=>setImmediate(r));
 (async()=>{
@@ -33,6 +36,14 @@ const tick=()=>new Promise(r=>setImmediate(r));
  vm.runInNewContext(source('visits.js'),ctx);
  await tick();
  assert.ok(error.hidden);
+ assert.equal(ids.trend.hidden,false);
+ assert.deepEqual(ids['visit-days'].children.map(x=>x.children[0].textContent),['—','—','—','0','3','8','1']);
+ const popular=()=>ids['top-pages'].children.map(li=>[li.children[0].attrs.href,li.children[0].children[2].textContent]);
+ assert.deepEqual(popular(),[['../','9 次'],['../notes/physics/','3 次']]);
+ ids['page-group'].value='club';ids['page-group'].onchange();
+ assert.deepEqual(popular(),[['../notes/physics/','3 次']]);
+ ids['page-range'].value='today';ids['page-range'].onchange();
+ assert.deepEqual(popular(),[['../notes/physics/','1 次']]);
  assert.equal(ids['scope-total'].textContent,'12');
  assert.equal(ids.land.querySelectorAll('path').length,246);
  await ids['china-mode'].onclick();await tick();
@@ -47,11 +58,43 @@ const tick=()=>new Promise(r=>setImmediate(r));
  assert.equal(ids.tip.textContent,'济南 · 4 次');
  ids.up.onclick();ids.period.value='past';await ids.period.onchange();
  assert.equal(ids['scope-total'].textContent,'455');
+ assert.ok(ids.trend.hidden&&ids.popular.hidden&&ids['visit-shortcuts'].hidden);
  ids['world-mode'].onclick();await tick();
  assert.equal(ids['scope-total'].textContent,'925');
  assert.equal(ids.ranks.children.length,10);
  ids.more.onclick();assert.ok(ids.ranks.children.length>10);
  assert.ok(ids.cities.hidden);
  ids.period.value='live';await ids.period.onchange();assert.equal(ids['scope-total'].textContent,'12');
+ // Two different states share a city name. Unidentified cities, conversely,
+ // belong to a single country row in world mode and separate province rows in China.
+ const rows=items=>items.map(([country,region,city,count])=>({country,region,city,count}));
+ regions.splice(0,regions.length,...rows([['US','IL','Springfield',2],['US','MA','Springfield',5],['CN','SD','',2],['CN','GD','',3]]));
+ ids.land.clientWidth=310;
+ await ids.period.onchange();
+ assert.match(ids.coverage.textContent,/覆盖 2 个国家和地区 · 2 个城市/);
+ assert.ok(parseFloat(ids.land.querySelector('text').style.fontSize)*310/1200>=11);
+ ids.cities.onclick();
+ const ranked=()=>ids.ranks.children.map(item=>{
+   const cols=item.children[0].children;
+   return [cols[1].textContent,cols[3].textContent];
+ });
+ assert.deepEqual(ranked().sort(),[['Springfield（IL）','2'],['Springfield（MA）','5'],['城市未识别','5']]);
+ assert.match(ids['rank-info'].textContent,/来自 2 个城市/);
+ await ids['china-mode'].onclick();await tick();
+ ids.cities.onclick();
+ assert.equal(ranked().length,2);
+ regions.splice(0,regions.length,...rows([['CN','SD','Jinan',4],['CN','SD','Weifang',2],['CN','BJ','Chaoyang',3],['CN','LN','Chaoyang',3]]));
+ await ids['world-mode'].onclick();await tick();
+ ids.cities.onclick();
+ assert.match(ids.coverage.textContent,/4 个城市/);
+ assert.ok(ranked().some(([name])=>name==='朝阳（北京）'));
+ assert.ok(ranked().some(([name])=>name==='朝阳（辽宁）'));
+ const dots=()=>ids.land.querySelectorAll('circle');
+ assert.equal(dots().length,1);
+ assert.ok(+dots()[0].attrs.r*310/1200>=4.5);
+ ids.ranks.children.find(li=>li.children[0].children[1].textContent==='潍坊').children[0].onclick();
+ assert.ok(dots().some(p=>p.attrs['aria-label']==='潍坊 · 2 次'));
+ ids.in.onclick();ids.in.onclick();ids.in.onclick();
+ assert.equal(dots().length,2);
  console.log('PASS visit maps: world, China, regions, cities, markers, unknowns, history, pagination');
 })().catch(e=>{console.error(e);process.exitCode=1});

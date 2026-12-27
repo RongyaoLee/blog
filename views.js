@@ -36,6 +36,16 @@
         }
       }
       for(const node of document.querySelectorAll('[data-views]'))node.hidden=false;
+      if(key==='weiwo/'&&counts.readings){
+        for(const node of document.querySelectorAll('[data-reading]')){
+          const slug=node.dataset.reading;
+          if(!Object.hasOwn(counts.readings,slug))continue;
+          const n=counts.readings[slug];
+          if(!Number.isSafeInteger(n)||n<0)continue;
+          node.textContent=n.toLocaleString('zh-CN')+' 次阅读';
+          node.hidden=false;
+        }
+      }
     }catch{} // Keep the counters hidden without blocking the article or retrying a write.
     finally{clearTimeout(timer)}
   }

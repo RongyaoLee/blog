@@ -441,3 +441,26 @@ dialog.sj-lightbox::backdrop{background:rgba(10,12,18,.88);backdrop-filter:blur(
 .friend-copy-btn .i{width:16px;height:16px}
 .friend-copy-row [role="status"]{font-size:13px;color:var(--soft)}
 @media(max-width:640px){.friends-grid{grid-template-columns:1fr}}
+
+/* Fit the whole 4:3 composition, including narrow and multi-line cards. */
+[data-kind="唯我学社"] .surface{align-self:center;aspect-ratio:4/3;min-height:0;width:100%}
+[data-kind="唯我学社"] .surface canvas{object-fit:contain}
+[data-kind="唯我学社"] .details{flex-wrap:wrap;row-gap:8px}
+[data-kind="唯我学社"] .copy{padding:18px clamp(16px,2vw,24px)}
+[data-kind="唯我学社"] .copy h2{font-size:clamp(19px,1.65vw,23px);margin:6px 0}
+[data-kind="唯我学社"] .copy p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:14px;line-height:1.6}
+[data-kind="唯我学社"] .details{margin-top:12px}
+[data-reading]{white-space:nowrap;font-variant-numeric:tabular-nums}
+[data-reading]::before{content:'·';padding-right:7px}
+@media(max-width:640px){
+ [data-kind="唯我学社"].feature{grid-template-columns:38% minmax(0,1fr);align-items:center;padding:12px;gap:13px}
+ [data-kind="唯我学社"] .surface{border-radius:9px}
+ [data-kind="唯我学社"] .copy{padding:0;min-width:0}
+ [data-kind="唯我学社"] .copy h2{font-size:clamp(15px,4.15vw,18px);line-height:1.45;letter-spacing:0;margin:0;overflow-wrap:anywhere}
+ [data-kind="唯我学社"] .copy :is(.tag,p,.read-length){display:none}
+ [data-kind="唯我学社"] .details{gap:6px;margin-top:9px;font-size:11px}
+ [data-kind="唯我学社"] .details .i{display:none}
+ [data-kind="唯我学社"] .details time{margin:0}
+ [data-kind="唯我学社"] .comment-link{margin:-5px 0 -5px auto;min-height:26px}
+ [data-reading]::before{content:none}
+}

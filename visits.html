@@ -5,6 +5,9 @@
       <option value="live">本站统计</option><option value="past">历史快照</option>
     </select>
   </div>
+  <div id="visit-shortcuts" hidden>
+    <a href="#trend">近 7 日趋势</a><a href="#popular">页面排行</a>
+  </div>
   <div class="map-card">
     <div class="atlas-top">
       <div><strong id="scope-total">—</strong><span id="scope-unit"> 次浏览</span></div>
@@ -40,9 +43,27 @@
     <ol id="ranks"></ol>
     <button type="button" id="more" hidden>显示更多</button>
   </section>
+  <section id="trend" class="rank-card" hidden aria-labelledby="trend-title">
+    <div class="rank-top">
+      <h2 id="trend-title">全站近 7 日</h2>
+      <span>今日 <strong id="visit-today"></strong> 次</span>
+    </div>
+    <ol id="visit-days"></ol>
+    <p id="trend-note"></p>
+  </section>
+  <section id="popular" class="rank-card" hidden aria-labelledby="popular-title" data-titles="__TITLES__">
+    <div class="rank-top">
+      <h2 id="popular-title">页面排行</h2>
+      <select id="page-group" aria-label="页面范围"><option value="all">全站</option><option value="club">唯我学社</option></select>
+      <select id="page-range" aria-label="排行时段"><option value="count">累计</option><option value="today">今日</option></select>
+    </div>
+    <p id="popular-info" aria-live="polite"></p>
+    <ol id="top-pages"></ol>
+    <button id="more-pages" type="button" hidden>显示更多页面</button>
+  </section>
   <div class="atlas-note">
     <p id="period-note"></p>
-    <p>根据访问 IP 估算的地区可能是运营商或代理服务器所在城市。这里只保存各地的浏览次数，不保存完整 IP。圆点标记城市中心。</p>
+    <p>根据访问 IP 估算的地区可能是运营商或代理服务器所在城市。访问统计只保存按天、页面和地区汇总的浏览次数，不保存完整 IP。圆点标记城市中心。</p>
     <a href="__CREDITS__" target="_blank" rel="noopener">底图与城市数据来源</a>，仅作访问分布示意。
   </div>
   <noscript>请启用 JavaScript 查看访问地图。</noscript>
