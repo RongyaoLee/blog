@@ -1,4 +1,5 @@
 // Run with node --test comments/test.mjs (Node 22.13+).
+import './study.test.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
