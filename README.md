@@ -11,7 +11,7 @@
 | 入口 | 路径 | 内容 |
 | --- | --- | --- |
 | 归档 | `archive/` | 按年份浏览新旧文章与作品 |
-| [工具](https://shuijing.win/tools/) | `tools/` | [像素余量](https://shuijing.win/tools/pixelmeter/)、[QuickType · 快速打字](https://shuijing.win/tools/quicktype/) 和 [知序 · 人工智能概论学生版](https://shuijing.win/tools/zhixu/) |
+| [工具](https://shuijing.win/tools/) | `tools/` | [像素课栈](https://shuijing.win/tools/studyinn/)、[像素余量](https://shuijing.win/tools/pixelmeter/)、[QuickType · 快速打字](https://shuijing.win/tools/quicktype/) 和 [知序 · 人工智能概论学生版](https://shuijing.win/tools/zhixu/) |
 | 旧博客 | `old/` | Hugo 与 Tokiwa 主题的旧站，含唯我学社和独立页面 |
 | [共享像素画板](https://shuijing.win/pixel/) | `pixel/` | 选色绘制、双指缩放、自动保存、下载整幅 PNG |
 | [圣诞许愿树](https://shuijing.win/christmas/) | `christmas/` | 拖动树冠，点彩蛋读祝福，点星星让灯光散开 |
@@ -56,6 +56,8 @@
 [RSS](https://shuijing.win/index.xml) 与 [纯文本更新列表](https://shuijing.win/updates.txt) 来自同一份文章和作品清单，均不收录评论或旧站存档。RSS 以原文链接去重，纯文本列表展示最新 50 条。新内容可用带时区的 `published` 标记首次发布时间，重新构建时不要改动已发布项目的链接和时间。
 
 ## 工具下载
+
+[像素课栈](https://shuijing.win/tools/studyinn/) 同步 B 站网课进度，结合倍速、暂停和回看记录估算剩余时间。可在网页试算，或[下载 Windows 版](https://shuijing.win/downloads/PixelStudyInn-1.2.0-Windows.zip)。1.2.0 在普通浮窗和单行浮窗都加入了大屏按钮。
 
 [像素余量](https://shuijing.win/tools/pixelmeter/) 在 Windows 任务栏旁显示 Codex、Antigravity 额度和重置时间，以及 DeepSeek 余额。可以在页面里试试三个像素角色的动作，或[下载 Windows 版](https://shuijing.win/downloads/PixelMeter-1.5.0-Windows.zip)。解压包内含 Harness 插件和使用说明。
 

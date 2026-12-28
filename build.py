@@ -80,6 +80,15 @@ qt_zip,qt_rar = (Path('downloads/QuickType.'+ext) for ext in ('zip','rar'))
 for package in (qt_zip,qt_rar):
     shutil.copyfile(src/package,out/package)
 qt_size = f'{(out/qt_zip).stat().st_size / 1024:.1f} KiB'
+inn_zip = Path('downloads/PixelStudyInn-1.2.0-Windows.zip')
+inn_sha = 'ff49164648393f770cbbc288ca909e45c2296da366617d2c9c6c9f74af5761a7'
+if hashlib.sha256((src/inn_zip).read_bytes()).hexdigest() != inn_sha:
+    raise ValueError('Pixel Study Inn ZIP checksum mismatch')
+shutil.copyfile(src/inn_zip, out/inn_zip)
+inn_size = f'{(out/inn_zip).stat().st_size / 1024:.0f} KiB'
+(out/'studyinn').mkdir(exist_ok=True)
+for asset in ('cover.png','still.png','float.png','bar.png','estimate.js'):
+    shutil.copyfile(src/'studyinn'/asset, out/'studyinn'/asset)
 # Pixel Meter is the public build with the optional Harness add-on and reader guide.
 meter_zip = Path('downloads/PixelMeter-1.5.0-Windows.zip')
 meter_sha = '5c533a8c0ae27630f8ee1f16f6f8c28ed987ea9d24052a74b0ceb13e5b035829'
@@ -143,6 +152,11 @@ meter = dict(title='像素余量 · AI 额度小助手', cat='工具', date='202
              summary='一条迷你栏，放下 Codex 和 Antigravity 的剩余额度、重置时间，还有 DeepSeek 余额。点开就能和三个像素小人互动。',
              text='像素余量 Pixel Meter AI 额度 余额查询 剩余比例 重置时间 Codex Antigravity agy DeepSeek 深度求索 Harness 插件 白发龙娘 星瞳猫娘 鲸鱼女仆 Q 版 任务栏 托盘 Windows 免安装 下载 1.5.0')
 posts.insert(0,meter)
+studyinn = dict(title='像素课栈 · B 站网课进度', cat='工具', date='2026-12-28',
+                published='2026-12-28T21:24:00+08:00', url='tools/studyinn/', platform='Windows',
+                summary='打开 B 站看网课，把进度缩到桌面一角。算上倍速、暂停记笔记和回看的时间，看看这节课几点能学完。',
+                text='像素课栈 Pixel Study Inn B站 哔哩哔哩 bilibili BV 多分P 网课复习 课程计划 实时进度 预计完成时间 笔记 倍速 回看 Chrome Edge 扩展 大屏 悬浮窗 学习记录 Windows 免安装 下载')
+posts.insert(0,studyinn)
 for entry in posts:
     if entry['url'] == 'notes/scorebraille/':
         entry.update(platform='Android · Windows · Web', published='2026-12-27T22:41:00+08:00')
@@ -175,7 +189,7 @@ for entry, p in zip(search, posts):
 for label, path, info in [
     ('唯我学社', 'weiwo/', '公众号文章与原图，按学科和主题浏览。'),
     ('文章归档', 'archive/', '按年份查找文章、工具和互动作品。'),
-    ('工具', 'tools/', '试用谱点，下载像素余量、番茄自习室、知序与 QuickType。'),
+    ('工具', 'tools/', '试用谱点，下载像素课栈、像素余量、番茄自习室、知序与 QuickType。'),
     ('关于我', 'about/', '关于水镜和这个博客。'),
     ('旧博客', 'old/', '回到最初的 Shuijing’s Blog。'),
 ]:
@@ -350,6 +364,8 @@ def page(path, heading, body, desc=description,tab=None):
             raise ValueError('This article slug is reserved for tool comments')
         body=body.replace('</article>', comments(topic,root)+'</article>',1)
     page_css = styles_for(path, body, tool)
+    if path == studyinn['url']:
+        page_css += '\n' + (src/'studyinn'/'estimate.css').read_text('utf-8')
     if path == meter['url']:
         page_css += '\n' + (src/meter_dir/'demo.css').read_text('utf-8')
     if path=='subscribe/':
@@ -433,6 +449,10 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span></a>{save_button(p, True)}</div>'''
 
 def illustration(p):
+    if p['url']==studyinn['url']:
+        return f'''<span class="surface" aria-hidden="true"><picture style="position:absolute;inset:0;background:#a9e8f5">
+        <source media="(prefers-reduced-motion:reduce)" srcset="{prefix}studyinn/still.png">
+        <img src="{prefix}studyinn/cover.png" alt="" width="120" height="90" decoding="async" style="display:block;width:100%;height:100%;object-fit:cover;image-rendering:pixelated"></picture></span>'''
     if p['url']==meter['url']:
         return f'''<span class="surface" aria-hidden="true"><picture style="position:absolute;inset:0;background:#171c36">
         <source media="(prefers-reduced-motion:reduce)" srcset="{prefix}pixelmeter/still.webp">
@@ -510,7 +530,7 @@ home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{f
 page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
 page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
-<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件，包括像素余量、谱点、番茄自习室、知序和 QuickType。')
+<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件，包括像素课栈、像素余量、谱点、番茄自习室、知序和 QuickType。')
 weiwo_cards = ''.join(feature(p,'../') for p in club_posts)
 subject_options = ''.join(f'<option value="{esc(label)}">{esc(label)}</option>' for label in subjects)
 page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>唯我学社</h1><span id="club-count" role="status">共 {len(club_posts)} 篇</span>
@@ -519,6 +539,51 @@ page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>
 meter_actors = ''.join(
     f'<button type="button" data-mate="{label}"><span aria-hidden="true" class="pm-sprite" style="background-image:url({prefix}pixelmeter/mate-{i}.webp)"></span>{service}<b></b></button>'
     for i,(label,service) in enumerate([('白发龙娘','Codex'), ('星瞳猫娘','Antigravity'), ('鲸鱼女仆','DeepSeek')]))
+page(studyinn['url'],studyinn['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
+{reading_actions(studyinn, '../', '全部工具')}
+<div class="qt-intro"><div>
+<h1>像素课栈</h1>
+<div class="byline">Windows 10 / 11 x64 <span>·</span> 1.2.0 <span>·</span> 免安装{page_views}</div>
+</div>{illustration(studyinn)}</div>
+<p>一小时的网课开两倍速，半小时能看完吗？遇到一道计算题，暂停抄个公式，倒回去再看一遍，往往就超时了。所以我做了个小浮窗，把「视频播到哪儿」和「这节课还要多久」放在一起。</p>
+<figure class="qt-shot"><img src="{prefix}studyinn/float.png" width="620" height="272" alt="像素课栈悬浮窗示例，均衡价格一讲播放到 08:58，预计还需 17 分钟" style="display:block;margin:auto;max-width:min(100%,390px);height:auto"></figure>
+<div class="tool-download">
+<a href="{prefix}{inn_zip.as_posix()}" download="{inn_zip.name}">{icon('download')}下载 Windows 版</a>
+<span>ZIP · {inn_size} · 内含浏览器扩展和使用说明</span>
+</div>
+<p class="tool-requires">解压后双击「像素课栈.exe」。需要 .NET Framework 4.8 和 Microsoft Edge WebView2 运行时。程序未做数字签名，文末可核对下载文件。</p>
+<h2>先算算，今晚来得及吗？</h2>
+<p>拖动滑块试试。倍速会缩短播放时间，写笔记的时间按原片长度单独算。</p>
+<div id="inn-try" role="group" aria-label="网课剩余用时试算">
+<div class="inn-head"><strong>预计还需</strong><output id="inn-estimate" for="inn-film inn-speed inn-notes" aria-live="polite">约 42 分钟</output></div>
+<div class="inn-body">
+<label for="inn-film">未看原片<span id="inn-length">60 分钟</span></label>
+<input type="range" id="inn-film" min="5" max="180" step="5" value="60">
+<label for="inn-speed">播放倍速<span id="inn-rate">2×</span></label>
+<input type="range" id="inn-speed" min="0.5" max="3" step="0.25" value="2">
+<label for="inn-notes">每小时原片的笔记时间<span id="inn-buffer">12 分钟</span></label>
+<input type="range" id="inn-notes" min="0" max="60" value="12">
+<div class="inn-meter" aria-hidden="true"><span id="inn-split"></span></div>
+<span id="inn-breakdown">播放 30 分钟 + 笔记 12 分钟</span>
+</div></div>
+<script defer src="{prefix}studyinn/estimate.js"></script>
+<p>这里先不算回看。桌面版会按每门课的暂停和回看记录修正预估。比如暂停两分钟后在原处继续播放，这两分钟就会记作可能的笔记时间。超过五分钟的暂停会略过，短暂休息也可能被误算。</p>
+<h2>在 B 站看，进度留在课栈</h2>
+<ol>
+<li>把视频链接或 BV 号粘贴到课栈，选整门课或其中一讲，点击「加入计划」。</li>
+<li>用 Chrome 或 Edge 看课时，先点「连接浏览器」复制扩展路径。打开浏览器的扩展管理页，开启开发者模式，选择「加载已解压的扩展程序」，选中该文件夹。已装过旧版的，打开新版课栈后重新加载一次扩展。</li>
+<li>保持课栈运行，在 B 站播放普通视频。分集、倍速、暂停状态和时间轴会跟着更新。也可以在课栈设置里选择内置播放器，直接看课。</li>
+</ol>
+<h2>浮窗和大屏随时切换</h2>
+<figure class="qt-shot"><img src="{prefix}studyinn/bar.png" width="620" height="84" alt="单行浮窗示例，右侧绿色大屏按钮" style="display:block;margin:auto;max-width:min(100%,390px);height:auto" loading="lazy"><figcaption>单行模式，方便在旁边记笔记。两张浮窗图都使用示例数据。</figcaption></figure>
+<p>最小化主窗口就能调出浮窗，按空格收成一行。1.2.0 修好了从浮窗返回时主窗口可能消失的问题。两种浮窗都能点绿色「大屏」或双击空白处最大化。浮窗有焦点时按 <kbd>Enter</kbd> 或 <kbd>F11</kbd> 也行，按 <kbd>Esc</kbd> 恢复原来的窗口大小。</p>
+<details class="qt-stop"><summary style="cursor:pointer;font-weight:600">升级、记录与下载校验</summary>
+<p>先退出旧版，再启动新版。旧窗口若卡在后台，可在保存工作并重启电脑后打开新版。学习记录保存在本机的 <code>%LOCALAPPDATA%\\PixelStudyInn</code> 文件夹，升级沿用原来的记录。可在设置中导出备份。</p>
+<p>扩展只从 B 站普通视频页读取播放信息，通过本机回环地址发给课栈。未加入计划的视频只作临时显示。支持普通视频和多分 P 视频，多个不同 BV 号需要分别添加。</p>
+<p>Windows 压缩包 SHA-256</p><p style="word-break:break-all;font-family:monospace">{inn_sha}</p></details>
+{clap_widget('tools/studyinn')}
+</article>''',studyinn['summary'],tab='tools/')
+
 page(meter['url'],meter['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
 {reading_actions(meter, '../', '全部工具')}
 <div class="qt-intro"><div>

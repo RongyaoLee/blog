@@ -1,0 +1,11 @@
+#inn-try{color:#353144;background:#fffdf5;border:2px solid #353144;border-radius:9px;box-shadow:0 4px #353144;margin:1.2rem 0 1.6rem;overflow:hidden}
+#inn-try .inn-head{background:#bce9f5;display:flex;align-items:center;justify-content:space-between;padding:13px 20px;gap:10px;border-bottom:2px solid #353144;flex-wrap:wrap}
+#inn-estimate{font-size:1.4rem;font-weight:800;font-variant-numeric:tabular-nums}
+#inn-try .inn-body{padding:15px 20px 19px}
+#inn-try label{display:flex;align-items:center;justify-content:space-between;font-size:.94rem;gap:12px;font-weight:600}
+#inn-try label span{color:#126652;font-weight:700;font-variant-numeric:tabular-nums}
+#inn-try input[type=range]{width:100%;margin:3px 0 12px;height:24px;cursor:pointer;accent-color:#1e7b66}
+#inn-try .inn-meter{height:13px;position:relative;border:2px solid #353144;background:#ffcf67}
+#inn-try .inn-meter:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 2px),#fffdf5 calc(5% - 2px) 5%)}
+#inn-split{display:block;background:#66d3ad;width:71.43%;height:100%}
+#inn-breakdown{font-size:.9rem;display:block;margin-top:8px;font-variant-numeric:tabular-nums;text-align:center}

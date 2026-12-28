@@ -2,7 +2,7 @@
 const pages=new Set([
   'home','archive/','tools/','about/','subscribe/','old/','visits/','weiwo/','now/','friends/',
   'pixel/','christmas/','fireworks.html',
-  'tools/quicktype/','tools/zhixu/'
+  'tools/studyinn/','tools/quicktype/','tools/zhixu/'
 ]);
 const defaultNotes='notes/reopening/';
 export const isTrackedPage=(key,notes=defaultNotes)=>
