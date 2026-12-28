@@ -1142,6 +1142,8 @@ put(Path('tools/scorebraille/sw.js'), worker)
 # Study materials are encrypted at source. Only the authenticated Worker serves readable pages.
 media = out/'study-media'
 media.mkdir(exist_ok=True)
+for asset in ('mathjax-3.2.2-tex-svg.js','mathjax-LICENSE.txt'):
+    shutil.copyfile(src/'study-media'/asset,media/asset)
 for pack in (src/'study-media').glob('*.bin'):
     if not re.fullmatch('[a-f0-9]{32}',pack.stem) or hashlib.sha256(pack.read_bytes()).hexdigest()[:32] != pack.stem:
         raise ValueError('Invalid study media pack')

@@ -2,6 +2,7 @@
 // D1 holds only encrypted checkpoints and short-lived wrapped session keys.
 import { loginPage, bundle, collection } from './study-assets.mjs';
 import { tutor } from './tutor.mjs';
+import { inkUI } from './ink-ui.mjs';
 import { tutorUI } from './tutor-ui.mjs';
 import { docs } from './study-docs.mjs';
 const kinds = ['ai','vocab','sense','ai-notes','micro-notes','papers','learn','history-guide'];
@@ -158,10 +159,11 @@ async function resource(req,key,item) {
   const h=item==='courses'?{...htmlHeaders,'Content-Security-Policy':base['Content-Security-Policy']+'; frame-src https://player.bilibili.com'}:htmlHeaders;
   let page=await new Response(stream).text();
   if(item==='courses')page=page.replace("default-src 'none'; style-src","default-src 'none'; connect-src 'self'; style-src");
-  page=page.replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/i,t=>t.replace(/img-src [^;]+;/,"img-src 'self' data: blob:;").replace("default-src 'none';","default-src 'none'; media-src blob:;"));
+  const allowMath=t=>t.replace("script-src 'unsafe-inline';","script-src 'unsafe-inline' https://shuijing.win/study-media/mathjax-3.2.2-tex-svg.js;");
+  page=page.replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/i,t=>allowMath(t).replace(/img-src [^;]+;/,"img-src 'self' data: blob:;").replace("default-src 'none';","default-src 'none'; media-src blob:;"));
   const at=page.toLowerCase().lastIndexOf('</body>');
-  if(at>=0)page=page.slice(0,at)+tutorUI+page.slice(at);
-  return new Response(page,{headers:{...h,'Content-Security-Policy':h['Content-Security-Policy']+"; media-src blob:",'Permissions-Policy':'camera=(), microphone=(self), display-capture=(self), geolocation=()'}})
+  if(at>=0)page=page.slice(0,at)+inkUI+tutorUI+page.slice(at);
+  return new Response(page,{headers:{...h,'Content-Security-Policy':allowMath(h['Content-Security-Policy'])+"; media-src blob:",'Permissions-Policy':'camera=(), microphone=(self), display-capture=(self), geolocation=()'}})
 }
 async function pageImage(key,id,page) {
   const media=JSON.parse(dec.decode(await open(key,'media',bundle.media)));
@@ -209,6 +211,35 @@ async function documentReply(key,id,format){
   if(format==='json')return new Response(stream,{headers:{...base,'Content-Type':'application/json; charset=utf-8'}});
   return new Response(stream,{headers:{...base,'Content-Type':format==='zip'?'application/zip':'application/octet-stream','Content-Disposition':'attachment; filename="'+(format==='zip'?'Shuijing-study-materials.zip':name)+'"'}});
 }
+
+function validStrokes(value){
+  return Array.isArray(value)&&value.length<=5000&&value.every(stroke=>{
+    if(!Array.isArray(stroke)||stroke.length!==3)return false;
+    const [color,width,points]=stroke;
+    return Number.isInteger(color)&&color>=0&&color<=5&&Number.isInteger(width)&&width>=1&&width<=32&&
+      Array.isArray(points)&&points.length>=2&&points.length<=40000&&points.length%2===0&&
+      points.every(n=>Number.isInteger(n)&&n>=0&&n<=100000);
+  });
+}
+async function annotations(req,db,key,id){
+  const name=collection+':ink:'+id;
+  const record=await db.prepare('SELECT revision,data FROM study_pages WHERE item=?').bind(name).first();
+  const rev=record?.revision??0;
+  if(req.method==='GET'||req.method==='HEAD'){
+    const strokes=record?JSON.parse(dec.decode(await open(key,'ink:'+id+':'+rev,record.data))):[];
+    return json({rev,strokes});
+  }
+  if(req.method!=='PUT')return fail(405);
+  const next=await read(req,1048576);
+  if(!next)return fail(413);
+  if(!Number.isSafeInteger(next.rev)||next.rev<0||!validStrokes(next.strokes))return fail(422);
+  if(rev!==next.rev)return fail(409);
+  const cipher=await seal(key,'ink:'+id+':'+(rev+1),enc.encode(JSON.stringify(next.strokes)));
+  const updated=!rev?
+    await db.prepare('INSERT INTO study_pages (item,revision,data,updated) VALUES (?,1,?,?) ON CONFLICT(item) DO NOTHING RETURNING revision').bind(name,cipher,Date.now()).first():
+    await db.prepare('UPDATE study_pages SET revision=revision+1,previous=NULL,data=?,updated=? WHERE item=? AND revision=? RETURNING revision').bind(cipher,Date.now(),name,rev).first();
+  return updated?json({rev:updated.revision}):fail(409);
+}
 async function route(req,env,url) {
   if(url.origin!=='https://shuijing.win'||(req.headers.has('Origin')&&req.headers.get('Origin')!==url.origin))return fail(403);
   if(url.pathname==='/study')return redirect();
@@ -230,6 +261,8 @@ async function route(req,env,url) {
   }
   if(path.startsWith('api/tutor/'))return tutor(req,env,path,{...session,tutorKey:await session.tutorKey()},{read,fail,json,seal,open,enc,dec,bytes,base});
   const {key}=session;
+  const ink=/^api\/ink\/([a-z0-9-]{1,96})$/.exec(path);
+  if(ink)return annotations(req,db,key,ink[1]);
   if(get&&path==='papers/check/')return new Response(checkPage,{headers:htmlHeaders});
   if(get&&(path==='api/catalog'||path==='api/lectures'))return json(JSON.parse(dec.decode(await open(key,'catalog',bundle.catalog))).filter(r=>r.id.startsWith('note-')===(path==='api/lectures')));
   const reading=/^api\/reading\/([a-z0-9-]{1,64})$/.exec(path);
