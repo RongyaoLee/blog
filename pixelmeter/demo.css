@@ -1,0 +1,22 @@
+#pm-demo{margin:24px 0 10px;border-radius:16px;overflow:hidden;background:#151931;color:#f7f6ff;line-height:1.5;isolation:isolate}
+#pm-demo button{color:inherit;touch-action:manipulation}
+#pm-demo button:focus-visible{outline:2px solid #f7e795;outline-offset:-3px}
+.pm-cap,.pm-moods{display:flex;align-items:center}
+.pm-cap{justify-content:space-between;gap:4px 12px;flex-wrap:wrap;font-size:13px;color:#c8cde8;padding:9px 14px}
+.pm-moods{gap:4px}
+.pm-moods button{font-size:13px;padding:0 12px;min-height:36px;border-radius:7px}
+.pm-moods button:hover{background-color:#343a5a}
+#pm-demo button[aria-pressed=true]{background:#96f1d8;color:#101d33;font-weight:600}
+.pm-night{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 3% 12px;background:linear-gradient(#202447 0 12%,#2b2c57 12% 23%,#3b3569 23% 34%,#574583 34% 46%,#876099 46% 55%,#cb889e 55% 64%,#453d70 64% 71%,#1a203e 71%)}
+.pm-night:before{content:'';position:absolute;inset:0 0 41%;pointer-events:none;background:radial-gradient(#f6eaad 1px,transparent 1.5px) 0 0/71px 47px,radial-gradient(#ada6f4 1px,transparent 1.5px) 19px 11px/43px 63px}
+.pm-night:after{content:'';pointer-events:none;position:absolute;inset:42% 0 29%;background:#37335d;clip-path:polygon(0 50%,10% 13%,16% 52%,25% 28%,35% 67%,50% 18%,67% 75%,75% 41%,90% 19%,100% 52%,100% 100%,0 100%)}
+.pm-night button{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;min-width:0;border-radius:10px;font:600 clamp(11px,2.5vw,14px)/1.4 system-ui,sans-serif}
+.pm-sprite{display:block;width:min(100%,168px);aspect-ratio:1;background-size:400% 400%;background-repeat:no-repeat;image-rendering:pixelated;margin-bottom:6px;filter:drop-shadow(0 4px 0 #12163352)}
+.pm-night button:hover .pm-sprite{filter:drop-shadow(0 0 6px #fff9)}
+.pm-night b{color:#87f4cf;font:700 clamp(14px,3.5vw,20px)/1.4 Consolas,monospace}
+.pm-night button:nth-child(2) b{color:#d7adff}
+.pm-night button:nth-child(3) b{color:#8edaff}
+.pm-talk{display:block;text-align:center;color:#dce2f6;font-size:13px;padding:11px 10px;min-height:42px}
+.pm-links a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+@media(max-width:490px){.pm-cap{justify-content:center}.pm-cap>span{font-size:12px}.pm-moods button{padding:0 9px}.pm-night{padding-inline:1%}}
+@media print{#pm-demo{display:none}}

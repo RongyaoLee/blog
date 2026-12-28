@@ -11,7 +11,7 @@
 | 入口 | 路径 | 内容 |
 | --- | --- | --- |
 | 归档 | `archive/` | 按年份浏览新旧文章与作品 |
-| [工具](https://shuijing.win/tools/) | `tools/` | [QuickType · 快速打字](https://shuijing.win/tools/quicktype/) 和 [知序 · 人工智能概论学生版](https://shuijing.win/tools/zhixu/) |
+| [工具](https://shuijing.win/tools/) | `tools/` | [像素余量](https://shuijing.win/tools/pixelmeter/)、[QuickType · 快速打字](https://shuijing.win/tools/quicktype/) 和 [知序 · 人工智能概论学生版](https://shuijing.win/tools/zhixu/) |
 | 旧博客 | `old/` | Hugo 与 Tokiwa 主题的旧站，含唯我学社和独立页面 |
 | [共享像素画板](https://shuijing.win/pixel/) | `pixel/` | 选色绘制、双指缩放、自动保存、下载整幅 PNG |
 | [圣诞许愿树](https://shuijing.win/christmas/) | `christmas/` | 拖动树冠，点彩蛋读祝福，点星星让灯光散开 |
@@ -57,11 +57,13 @@
 
 ## 工具下载
 
+[像素余量](https://shuijing.win/tools/pixelmeter/) 在 Windows 任务栏旁显示 Codex、Antigravity 额度和重置时间，以及 DeepSeek 余额。可以在页面里试试三个像素角色的动作，或[下载 Windows 版](https://shuijing.win/downloads/PixelMeter-1.5.0-Windows.zip)。解压包内含 Harness 插件和使用说明。
+
 [QuickType](https://shuijing.win/tools/quicktype/) 是一个在 Windows 光标处逐字输入草稿的小工具。[查看 GitHub 源码](https://github.com/RongyaoLee/QuickType)，或下载 [ZIP](https://shuijing.win/downloads/QuickType.zip) 或 [原版 RAR](https://shuijing.win/downloads/QuickType.rar)，解压后双击 `QuickType.bat`。把文字放进输入框，点击「开始输入」后，在默认的 3 秒内点进目标输入框。按 `Ctrl + Alt + X` 可停止。
 
 「知序」学生版 1.0 包含九章共 380 道人工智能复习题。访客可直接下载 [Windows 学生版压缩包](https://shuijing.win/downloads/zhixu-student.zip)，解压后按「首次使用.txt」操作。激活码请私信站主获取，勿将申请码或激活码贴在公开留言中。
 
-构建脚本只发布指定的三个压缩包。更新下载包时，同步更新工具页与发布流程的 SHA-256 校验值。授权管理器和签发密钥不属于站点内容。
+构建脚本只发布列入清单的下载文件。更新下载包时，同步更新工具页与发布流程的 SHA-256 校验值。授权管理器和签发密钥不属于站点内容。
 
 ## 个人资料
 

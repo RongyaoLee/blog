@@ -80,6 +80,19 @@ qt_zip,qt_rar = (Path('downloads/QuickType.'+ext) for ext in ('zip','rar'))
 for package in (qt_zip,qt_rar):
     shutil.copyfile(src/package,out/package)
 qt_size = f'{(out/qt_zip).stat().st_size / 1024:.1f} KiB'
+# Pixel Meter is the public build with the optional Harness add-on and reader guide.
+meter_zip = Path('downloads/PixelMeter-1.5.0-Windows.zip')
+meter_sha = '5c533a8c0ae27630f8ee1f16f6f8c28ed987ea9d24052a74b0ceb13e5b035829'
+if hashlib.sha256((src/meter_zip).read_bytes()).hexdigest() != meter_sha:
+    raise ValueError('Pixel Meter ZIP checksum mismatch')
+shutil.copyfile(src/meter_zip, out/meter_zip)
+meter_size = f'{(out/meter_zip).stat().st_size / 1024:.0f} KiB'
+meter_dir = Path('pixelmeter')
+(out/meter_dir).mkdir(exist_ok=True)
+for asset in ('cover.webp','still.webp','bar.webp','main2.webp','poster.webp','scene.mp4',
+              'mate-0.webp','mate-1.webp','mate-2.webp','demo.js'):
+    shutil.copyfile(src/meter_dir/asset, out/meter_dir/asset)
+
 # The portable release contains the two Windows entry points and the guide only.
 tomato_zip = Path('downloads/TomatoStudyRoom-4.0-Windows.zip')
 tomato_sha = '36960f29f701f4da84a471f5794ad0aa58d2bae12044849aca0f96094ae77e77'
@@ -125,6 +138,11 @@ tomato = dict(title='番茄自习室 · 像素番茄钟', cat='工具', date='20
               summary='看一列车驶过晚霞，专注 25 或 50 分钟。可全屏，也能缩成桌面小窗，每完成一轮就收获番茄。',
               text='番茄自习室 4.0 像素番茄钟 专注 计时器 休息 置顶 浮窗 自习 全屏 番茄农场 图鉴 学习记录 期末复习 Windows 免安装 下载 Pomodoro')
 posts.insert(0,tomato)
+meter = dict(title='像素余量 · AI 额度小助手', cat='工具', date='2026-12-28',
+             published='2026-12-28T20:57:00+08:00', url='tools/pixelmeter/', platform='Windows',
+             summary='一条迷你栏，放下 Codex 和 Antigravity 的剩余额度、重置时间，还有 DeepSeek 余额。点开就能和三个像素小人互动。',
+             text='像素余量 Pixel Meter AI 额度 余额查询 剩余比例 重置时间 Codex Antigravity agy DeepSeek 深度求索 Harness 插件 白发龙娘 星瞳猫娘 鲸鱼女仆 Q 版 任务栏 托盘 Windows 免安装 下载 1.5.0')
+posts.insert(0,meter)
 for entry in posts:
     if entry['url'] == 'notes/scorebraille/':
         entry.update(platform='Android · Windows · Web', published='2026-12-27T22:41:00+08:00')
@@ -157,7 +175,7 @@ for entry, p in zip(search, posts):
 for label, path, info in [
     ('唯我学社', 'weiwo/', '公众号文章与原图，按学科和主题浏览。'),
     ('文章归档', 'archive/', '按年份查找文章、工具和互动作品。'),
-    ('工具', 'tools/', '试用谱点，下载番茄自习室、知序与 QuickType。'),
+    ('工具', 'tools/', '试用谱点，下载像素余量、番茄自习室、知序与 QuickType。'),
     ('关于我', 'about/', '关于水镜和这个博客。'),
     ('旧博客', 'old/', '回到最初的 Shuijing’s Blog。'),
 ]:
@@ -332,6 +350,8 @@ def page(path, heading, body, desc=description,tab=None):
             raise ValueError('This article slug is reserved for tool comments')
         body=body.replace('</article>', comments(topic,root)+'</article>',1)
     page_css = styles_for(path, body, tool)
+    if path == meter['url']:
+        page_css += '\n' + (src/meter_dir/'demo.css').read_text('utf-8')
     if path=='subscribe/':
         page_css += '\n' + (src/'subscribe.css').read_text('utf-8')
     if path=='visits/':
@@ -347,6 +367,7 @@ def page(path, heading, body, desc=description,tab=None):
         # Create fragment targets before the browser resolves an incoming article link.
         body = body.replace('</div><div class="endmark"', '</div><script>' + reader_script + '</script><div class="endmark"', 1)
     notice = f'''<div class="save-toast" id="save-notice" role="status" hidden><span></span><a href="{root}archive/?saved=1" hidden>查看收藏</a></div>''' if shelf else ''
+    share_img, share_alt = ('pixelmeter/poster.webp','像素余量的三个 Q 版角色') if path == meter['url'] else (touch,'水镜手记头像')
     title=(heading+' · ' if heading else '')+name
     primary, more = [], []
     for caption,href,key in nav_links:
@@ -363,7 +384,7 @@ def page(path, heading, body, desc=description,tab=None):
 <meta name="description" content="{esc(desc)}">
 <meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}">
 <meta property="og:type" content="{'article' if is_reading else 'website'}"><meta property="og:site_name" content="{name}"><meta property="og:locale" content="zh_CN">
-<meta property="og:url" content="{esc(base)}/{quote(path)}"><meta property="og:image" content="{esc(base)}/{touch}"><meta property="og:image:alt" content="水镜手记头像">
+<meta property="og:url" content="{esc(base)}/{quote(path)}"><meta property="og:image" content="{esc(base)}/{share_img}"><meta property="og:image:alt" content="{share_alt}">
 <meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#f4f5f8">
 
@@ -412,6 +433,10 @@ def row(p,root='./'):
     <h3>{esc(p['title'])}</h3><span class="type">{esc(p['cat'])}</span></a>{save_button(p, True)}</div>'''
 
 def illustration(p):
+    if p['url']==meter['url']:
+        return f'''<span class="surface" aria-hidden="true"><picture style="position:absolute;inset:0;background:#171c36">
+        <source media="(prefers-reduced-motion:reduce)" srcset="{prefix}pixelmeter/still.webp">
+        <img src="{prefix}pixelmeter/cover.webp" alt="" width="256" height="192" decoding="async" style="display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated"></picture></span>'''
     if p['url']==tomato['url']:
         return f'''<span class="surface" aria-hidden="true"><picture style="position:absolute;inset:0">
         <source media="(prefers-reduced-motion:reduce)" srcset="{prefix}tomato/still-4.webp">
@@ -485,12 +510,66 @@ home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{f
 page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
 page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
-<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件，包括谱点、番茄自习室、知序和 QuickType。')
+<div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件，包括像素余量、谱点、番茄自习室、知序和 QuickType。')
 weiwo_cards = ''.join(feature(p,'../') for p in club_posts)
 subject_options = ''.join(f'<option value="{esc(label)}">{esc(label)}</option>' for label in subjects)
 page('weiwo/', '唯我学社', f'''<section><div class="headline club-head"><h1>唯我学社</h1><span id="club-count" role="status">共 {len(club_posts)} 篇</span>
 <select id="subject" aria-label="按学科或主题筛选文章" hidden><option value="">全部主题</option>{subject_options}</select></div>
 <div class="pieces">{weiwo_cards}</div></section>''', '原微信公众号「唯我学社」发表的文章与贴图归档，保留全部原文配图。')
+meter_actors = ''.join(
+    f'<button type="button" data-mate="{label}"><span aria-hidden="true" class="pm-sprite" style="background-image:url({prefix}pixelmeter/mate-{i}.webp)"></span>{service}<b></b></button>'
+    for i,(label,service) in enumerate([('白发龙娘','Codex'), ('星瞳猫娘','Antigravity'), ('鲸鱼女仆','DeepSeek')]))
+page(meter['url'],meter['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
+{reading_actions(meter, '../', '全部工具')}
+<div class="qt-intro"><div>
+<h1>像素余量</h1>
+<div class="byline">Windows 10 / 11 <span>·</span> 1.5.0 <span>·</span> 免安装{page_views}</div>
+</div>{illustration(meter)}</div>
+<p>写代码写到一半，想知道 Codex 还剩多少、Antigravity 什么时候重置，得来回翻好几个页面。我把这两个数字和 DeepSeek 的余额放在了任务栏旁边。</p>
+<figure class="qt-shot"><img src="{prefix}pixelmeter/bar.webp" width="582" height="84" alt="迷你栏示例，依次显示 Codex、Antigravity 余量与重置时间，以及 DeepSeek 人民币余额" style="max-width:420px;border-radius:8px"></figure>
+<div class="tool-download">
+<a href="{prefix}{meter_zip.as_posix()}" download="{meter_zip.name}">{icon('download')}下载 Windows 版</a>
+<span>ZIP · {meter_size} · 含 Harness 插件和使用说明</span>
+</div>
+<p class="tool-requires">完整解压后双击「像素余量.exe」。需要 .NET Framework 4.8。程序未做数字签名，可在文末核对压缩包的 SHA-256。</p>
+<h2>点一下，看看谁醒了</h2>
+<p>总览里，三家工具各有一个像素小人。余量充足时会招手，快用完时会有点担心，用完就坐下来打盹。试着切换余量，再点点她们。</p>
+<div id="pm-demo" role="group" aria-label="角色互动演示" hidden>
+<div class="pm-cap"><span>模拟余量</span><div class="pm-moods" role="group" aria-label="切换模拟余量">
+<button type="button" data-mood>充足</button><button type="button" data-mood>偏低</button><button type="button" data-mood>用尽</button>
+</div></div>
+<div class="pm-night">{meter_actors}</div>
+<div class="pm-talk" role="status" aria-live="polite"></div>
+</div>
+<script defer src="{prefix}pixelmeter/demo.js"></script>
+<p class="tool-requires">网页试玩、截图和视频使用模拟数据，不连接你的账户。实际额度请在 Windows 版中查看。</p>
+<details class="qt-stop"><summary style="cursor:pointer;font-weight:600">看完六种互动 · 31 秒</summary>
+<figure class="qt-shot"><video controls playsinline preload="none" width="720" height="384" style="display:block;width:100%;height:auto;border-radius:10px" poster="{prefix}pixelmeter/poster.webp" aria-label="用量变化、欢呼、眨眼、比心、招手、蹦跳和三位角色各自的特殊动作">
+<source src="{prefix}pixelmeter/scene.mp4" type="video/mp4">
+<a href="{prefix}pixelmeter/scene.mp4">打开演示视频</a></video>
+<figcaption>白发龙娘施放魔法，星瞳猫娘捧起星星，鲸鱼女仆拍起水花。</figcaption></figure>
+</details>
+<h2>第一次用，先连上常用的那家</h2>
+<dl class="qt-faq pm-links">
+<dt>Codex</dt><dd>打开 Microsoft Store 版 Codex，登录 ChatGPT。回到小工具，按 <kbd>F5</kbd> 刷新，就能查看账户返回的各个额度周期。</dd>
+<dt>Antigravity</dt><dd>另行安装 <a href="https://antigravity.google/docs/cli/">Google 官方命令行 agy</a>，在明细页点「登录 agy」，选择与桌面端相同的 Google 账号。不同模型组的额度可以分开看。</dd>
+<dt>DeepSeek</dt><dd>在 Harness 的插件管理里添加解压后的 <code>dsh-addon</code> 目录，启用插件、重启 Harness 并登录。保持 Harness 运行即可同步余额。也可以在小工具的设置里填写自己的 API Key，直接查询开放平台账户。DeepSeek 显示金额，没有按周重置的倒计时。</dd>
+</dl>
+<h2>把最常看的数字留在迷你栏</h2>
+<p>点小机器人展开总览，点服务图标进入明细。比如平时更在意每周额度，就选中「每周」，再点「在迷你栏显示」。百分比表示还剩多少，重置时间按电脑的本地时区显示。</p>
+<figure class="qt-shot"><img src="{prefix}pixelmeter/main2.webp" alt="总览示例，三位角色旁分别列出可用额度、各周期重置时间和余额明细" width="800" height="1040" loading="lazy" style="max-width:400px">
+<figcaption>点角色切换动作。进入明细后点「看大图」，可以直接选动作。</figcaption></figure>
+<p>程序启动时只显示迷你栏和托盘图标。拖动左侧点阵可以换位置。默认每分钟刷新一次，右键托盘图标进入设置，还可以打开登录自启动和低余量提醒。</p>
+<details class="qt-stop"><summary style="cursor:pointer;font-weight:600">本地数据与下载校验</summary>
+<p>小工具通过各服务的账户接口、命令行或插件查询，不读取聊天内容。手动保存的 DeepSeek 密钥由 Windows 按当前用户加密。Harness 插件会将币种、金额和更新时间以明文保存在本机。请勿在留言中粘贴密钥或账户文件。</p>
+<p>下方为 Windows 压缩包的 SHA-256。解压包内的「使用说明.md」还列出了本地数据位置和卸载方法。</p>
+<p style="word-break:break-all;font-family:monospace">{meter_sha}</p></details>
+<details class="qt-stop pm-links"><summary style="cursor:pointer;font-weight:600">角色原型与署名</summary>
+<p>这些是非官方同人形象。<a href="https://genderswapai.com/zh-CN/ai-gijinka/gpt">白发龙娘</a>和<a href="https://genderswapai.com/zh-CN/ai-gijinka/gemini">星瞳猫娘</a>的原型来自 ZipZipPipe。<a href="https://genderswapai.com/zh-CN/ai-gijinka/deepseek">鲸鱼女仆</a>由上善无形原作，ZipZipPipe 二次创作。</p>
+<p>这里重新绘制了 Q 版像素形象、表情和动作。鲸鱼女仆的改编图按 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans">CC BY-NC-SA 4.0</a> 共享，其他角色、应用图标和程序代码的许可另计。</p></details>
+{clap_widget('tools/pixelmeter')}
+</article>''',meter['summary'],tab='tools/')
+
 page(tomato['url'],tomato['title'],f'''<article class="reading tool-detail qt-tool" data-progress>
 {reading_actions(tomato, '../', '全部工具')}
 <div class="qt-intro"><div>
