@@ -1,6 +1,8 @@
 // All resources and the initial checkpoints are sealed before publishing.
 // D1 holds only encrypted checkpoints and short-lived wrapped session keys.
 import { loginPage, bundle, collection } from './study-assets.mjs';
+import { tutor } from './tutor.mjs';
+import { tutorUI } from './tutor-ui.mjs';
 import { docs } from './study-docs.mjs';
 const kinds = ['ai','vocab','sense','ai-notes','micro-notes','papers','learn','history-guide'];
 const enc = new TextEncoder(), dec = new TextDecoder(), ttl = 30*86400;
@@ -43,6 +45,7 @@ const initialized=new WeakSet();
 async function tables(db) {
   if(initialized.has(db))return;
   await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS study_tutor_keys (sid TEXT PRIMARY KEY, secret TEXT NOT NULL, expires INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS study_sessions (sid TEXT PRIMARY KEY, wrapped TEXT NOT NULL, expires INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS study_pages (item TEXT PRIMARY KEY, revision INTEGER NOT NULL, data TEXT NOT NULL, previous TEXT, updated INTEGER NOT NULL)')
   ]);
@@ -53,11 +56,11 @@ async function getSession(req,db) {
   if(!token)return null;
   await tables(db);
   const sid=b64(await digest('sid:'+token));
-  const row=await db.prepare('SELECT wrapped FROM study_sessions WHERE sid=? AND expires>?').bind(sid,Date.now()).first();
+  const row=await db.prepare('SELECT wrapped,expires FROM study_sessions WHERE sid=? AND expires>?').bind(sid,Date.now()).first();
   if(!row)return null;
   try{
     const wrap=await aes(await digest('wrap:'+token));
-    return {sid,key:await aes(await open(wrap,'session',row.wrapped))};
+    return {sid,expires:row.expires,tutorKey:()=>digest('study-tutor:'+token).then(aes),key:await aes(await open(wrap,'session',row.wrapped))};
   }catch{return null}
 }
 async function read(req,max) {
@@ -86,6 +89,7 @@ async function login(req,env) {
   const wrapped=await seal(wrap,'session',master),now=Date.now(),db=env.DB;
   await tables(db);
   await db.batch([
+    db.prepare('DELETE FROM study_tutor_keys WHERE expires<=?').bind(now),
     db.prepare('DELETE FROM study_sessions WHERE expires<=?').bind(now),
     db.prepare('INSERT INTO study_sessions (sid,wrapped,expires) VALUES (?,?,?)').bind(sid,wrapped,now+ttl*1000)
   ]);
@@ -152,7 +156,12 @@ async function resource(req,key,item) {
   const compressed=await open(key,'page:'+item,bundle[item]);
   const stream=new Response(compressed).body.pipeThrough(new DecompressionStream('gzip'));
   const h=item==='courses'?{...htmlHeaders,'Content-Security-Policy':base['Content-Security-Policy']+'; frame-src https://player.bilibili.com'}:htmlHeaders;
-  return new Response(stream,{headers:h})
+  let page=await new Response(stream).text();
+  if(item==='courses')page=page.replace("default-src 'none'; style-src","default-src 'none'; connect-src 'self'; style-src");
+  page=page.replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/i,t=>t.replace(/img-src [^;]+;/,"img-src 'self' data: blob:;").replace("default-src 'none';","default-src 'none'; media-src blob:;"));
+  const at=page.toLowerCase().lastIndexOf('</body>');
+  if(at>=0)page=page.slice(0,at)+tutorUI+page.slice(at);
+  return new Response(page,{headers:{...h,'Content-Security-Policy':h['Content-Security-Policy']+"; media-src blob:",'Permissions-Policy':'camera=(), microphone=(self), display-capture=(self), geolocation=()'}})
 }
 async function pageImage(key,id,page) {
   const media=JSON.parse(dec.decode(await open(key,'media',bundle.media)));
@@ -211,7 +220,7 @@ async function route(req,env,url) {
   if(path==='api/login')return req.method==='POST'?login(req,env):fail(405);
   const db=env.DB,session=await getSession(req,db);
   if(path==='api/logout'&&req.method==='POST'){
-    if(session)await db.prepare('DELETE FROM study_sessions WHERE sid=?').bind(session.sid).run();
+    if(session)await db.batch([db.prepare('DELETE FROM study_tutor_keys WHERE sid=?').bind(session.sid),db.prepare('DELETE FROM study_sessions WHERE sid=?').bind(session.sid)]);
     return json({ok:true},200,cookie('',0))
   }
   if(!session){
@@ -219,6 +228,7 @@ async function route(req,env,url) {
     if(path===''&&get)return new Response(loginPage,{headers:htmlHeaders});
     return redirect()
   }
+  if(path.startsWith('api/tutor/'))return tutor(req,env,path,{...session,tutorKey:await session.tutorKey()},{read,fail,json,seal,open,enc,dec,bytes,base});
   const {key}=session;
   if(get&&path==='papers/check/')return new Response(checkPage,{headers:htmlHeaders});
   if(get&&(path==='api/catalog'||path==='api/lectures'))return json(JSON.parse(dec.decode(await open(key,'catalog',bundle.catalog))).filter(r=>r.id.startsWith('note-')===(path==='api/lectures')));
