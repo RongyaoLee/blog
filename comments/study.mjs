@@ -1,7 +1,8 @@
 // All resources and the initial checkpoints are sealed before publishing.
 // D1 holds only encrypted checkpoints and short-lived wrapped session keys.
 import { loginPage, bundle, collection } from './study-assets.mjs';
-const kinds = ['ai','vocab','sense','ai-notes','micro-notes','papers'];
+import { docs } from './study-docs.mjs';
+const kinds = ['ai','vocab','sense','ai-notes','micro-notes','papers','learn','history-guide'];
 const enc = new TextEncoder(), dec = new TextDecoder(), ttl = 30*86400;
 const cookieName='__Secure-sj-study';
 const base = {
@@ -106,6 +107,7 @@ function valid(item,p) {
   if(item==='sense'||item==='vocab'){
     return p.kind===(item==='sense'?'s':'v')&&Number.isSafeInteger(p.n)&&p.n>=0&&p.stats&&typeof p.stats==='object'&&!Array.isArray(p.stats);
   }
+  if(item==='learn')return p.version===1&&Number.isSafeInteger(p.unit)&&p.unit>=1&&p.unit<=6&&['both','en','zh'].includes(p.mode)&&Number.isSafeInteger(p.at)&&p.at>=0&&p.at<100;
   if(item==='papers'){
     const id=s=>typeof s==='string'&&/^[a-z0-9-]{1,64}$/.test(s);
     return p.version===1&&p.positions&&typeof p.positions==='object'&&!Array.isArray(p.positions)&&
@@ -149,7 +151,8 @@ async function summary(db,key) {
 async function resource(req,key,item) {
   const compressed=await open(key,'page:'+item,bundle[item]);
   const stream=new Response(compressed).body.pipeThrough(new DecompressionStream('gzip'));
-  return new Response(stream,{headers:htmlHeaders})
+  const h=item==='courses'?{...htmlHeaders,'Content-Security-Policy':base['Content-Security-Policy']+'; frame-src https://player.bilibili.com'}:htmlHeaders;
+  return new Response(stream,{headers:h})
 }
 async function pageImage(key,id,page) {
   const media=JSON.parse(dec.decode(await open(key,'media',bundle.media)));
@@ -176,6 +179,27 @@ async function pageImage(key,id,page) {
   }
   return fail(503);
 }
+async function documentReply(key,id,format){
+  if(!Object.hasOwn(docs,id)||!Object.hasOwn(docs[id],format))return fail(404);
+  const name=id+'.'+format;
+  let compressed;
+  if(format==='zip'){
+    const pack=docs.all.zip;
+    for(const from of ['https://shuijing.win/study-media/','https://raw.githubusercontent.com/RongyaoLee/blog/main/study-media/']){
+      try{
+        const res=await fetch(from+pack+'.bin',{redirect:'manual'});
+        if(res.status!==200)continue;
+        const raw=new Uint8Array(await res.arrayBuffer());
+        compressed=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12),additionalData:purpose(name)},key,raw.subarray(12));
+        break;
+      }catch{}
+    }
+    if(!compressed)return fail(503);
+  }else compressed=await open(key,name,docs[id][format]);
+  const stream=new Response(compressed).body.pipeThrough(new DecompressionStream('gzip'));
+  if(format==='json')return new Response(stream,{headers:{...base,'Content-Type':'application/json; charset=utf-8'}});
+  return new Response(stream,{headers:{...base,'Content-Type':format==='zip'?'application/zip':'application/octet-stream','Content-Disposition':'attachment; filename="'+(format==='zip'?'Shuijing-study-materials.zip':name)+'"'}});
+}
 async function route(req,env,url) {
   if(url.origin!=='https://shuijing.win'||(req.headers.has('Origin')&&req.headers.get('Origin')!==url.origin))return fail(403);
   if(url.pathname==='/study')return redirect();
@@ -197,7 +221,11 @@ async function route(req,env,url) {
   }
   const {key}=session;
   if(get&&path==='papers/check/')return new Response(checkPage,{headers:htmlHeaders});
-  if(get&&path==='api/catalog')return json(JSON.parse(dec.decode(await open(key,'catalog',bundle.catalog))));
+  if(get&&(path==='api/catalog'||path==='api/lectures'))return json(JSON.parse(dec.decode(await open(key,'catalog',bundle.catalog))).filter(r=>r.id.startsWith('note-')===(path==='api/lectures')));
+  const reading=/^api\/reading\/([a-z0-9-]{1,64})$/.exec(path);
+  if(get&&reading)return documentReply(key,reading[1],'json');
+  const download=/^download\/([a-z0-9-]{1,64})\.(md|tex|zip)$/.exec(path);
+  if(get&&download)return documentReply(key,download[1],download[2]);
   const image=/^paper\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,3})$/.exec(path);
   if(get&&image)return pageImage(key,image[1],Number(image[2]));
   if(get&&path==='api/summary')return summary(db,key);
@@ -209,7 +237,7 @@ async function route(req,env,url) {
   }
   if(get&&path==='')return resource(req,key,'home');
   const page=path.replace(/\/$/,'');
-  if(get&&kinds.includes(page))return resource(req,key,page);
+  if(get&&(kinds.includes(page)||page==='noteshelf'||page==='courses'))return resource(req,key,page);
   return fail(404)
 }
 export async function handleStudy(req,env,url){
@@ -228,7 +256,7 @@ body{font:16px/1.8 system-ui;color:#193d36;background:#f6f7f0;margin:8vh auto;pa
 h1{font-size:25px}a{color:#146458}button{color:white;background:#11685a;padding:10px 22px;border:0;border-radius:10px;font:inherit}
 progress{width:100%;height:16px;accent-color:#11685a}li{margin:8px 0}small{color:#56746c}
 </style><main><a href="/study/papers/">← 试卷目录</a><h1>试卷加载检查</h1>
-<p>逐页检查试卷能否正常显示，不会改变阅读进度。完整检查约需 35 MB 流量，建议连接无线网络。</p>
+<p>逐页检查试卷能否正常显示，不会改变阅读进度。完整检查约需 100 MB 流量，建议连接无线网络。</p>
 <button id="start">开始检查</button>
 <p role="status" id="msg">尚未开始</p><progress id="bar" max="1" value="0"></progress>
 <ul id="issues"></ul><small>离开此页即可停止检查。</small></main>
@@ -254,7 +282,7 @@ el('start').onclick=async()=>{
     const response=await fetch('/study/api/catalog',{cache:'no-store'});
     if(response.status===401){location.replace('/study/');return}
     if(!response.ok)throw Error();
-    const docs=await response.json(),jobs=[];
+    const lectures=await fetch('/study/api/lectures',{cache:'no-store'});if(!lectures.ok)throw Error();const docs=[...await response.json(),...await lectures.json()],jobs=[];
     for(const doc of docs)for(let page=1;page<=doc.pages;page++)jobs.push({doc,page});
     let count=0,bad=0,again=0;
     const total=jobs.length;el('bar').max=total;el('bar').value=0;
@@ -265,7 +293,7 @@ el('start').onclick=async()=>{
         if(!ok){
           bad++;
           const li=document.createElement('li'),a=document.createElement('a');
-          a.href='/study/papers/#'+job.doc.id+'/'+job.page;
+          a.href=(job.doc.id.startsWith('note-')?'/study/noteshelf/#':'/study/papers/#')+job.doc.id+'/'+job.page;
           a.textContent=job.doc.subject+' · '+job.doc.title+' · 第 '+job.page+' 页';
           li.append(a);el('issues').append(li);
         }
