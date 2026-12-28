@@ -41,11 +41,27 @@
         "limit": 30,
         "period": 60
       }
+    },
+    {
+      "name": "STUDY_LOGIN_LIMIT",
+      "namespace_id": "581425925",
+      "simple": {
+        "limit": 8,
+        "period": 60
+      }
     }
   ],
   "routes": [
     {
       "pattern": "https://shuijing.win/api/comments*",
+      "zone_name": "shuijing.win"
+    },
+    {
+      "pattern": "https://shuijing.win/study",
+      "zone_name": "shuijing.win"
+    },
+    {
+      "pattern": "https://shuijing.win/study/*",
       "zone_name": "shuijing.win"
     }
   ]

@@ -288,6 +288,7 @@ nav_links=[
     ('唯我学社','weiwo/','book'),
     ('工具','tools/','tools'),
     ('旧博客','old/','book'),
+    ('自习室','study/','book'),
     ('近况','now/','now'),
     ('友链','friends/','friends'),
     ('<span>关于<span class="nav-long">我</span></span>','about/','person'),
@@ -388,7 +389,7 @@ def page(path, heading, body, desc=description,tab=None):
     primary, more = [], []
     for caption,href,key in nav_links:
         current=' aria-current="page"' if (tab if tab is not None else path)==href else ''
-        links = more if href in ('now/','friends/','about/','subscribe/') else primary
+        links = more if href in ('study/','now/','friends/','about/','subscribe/') else primary
         links.append(f'<a href="{root+href}"{current}>{icon(key)}{caption}{icon("out") if href=="old/" else ""}</a>')
     scene_file = art_for(body)
     animations = f'<script defer src="{root}{scene_file}"></script>' if scene_file else ''
@@ -529,7 +530,7 @@ home=f'''<section class="notebook"><div class="headline"><h1>最近更新</h1>{f
 <div class="classic-list">{''.join(classic(*item) for item in oldposts[:3])}</div></section>'''
 page('', '', home + comments('notes/guestbook', './'))
 tool_cards = ''.join(feature(p,'../') for p in posts if p['cat']=='工具')
-page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1></div>
+page('tools/', '工具', f'''<section><div class="headline"><h1>工具</h1><a href="../study/" rel="nofollow">期末自习室</a></div>
 <div class="pieces">{tool_cards}</div></section>''', '水镜做的小工具和软件，包括像素课栈、像素余量、谱点、番茄自习室、知序和 QuickType。')
 weiwo_cards = ''.join(feature(p,'../') for p in club_posts)
 subject_options = ''.join(f'<option value="{esc(label)}">{esc(label)}</option>' for label in subjects)
@@ -1137,5 +1138,13 @@ self.addEventListener('install', event => event.waitUntil((async () => {
 })()));
 """ + worker[end:])
 put(Path('tools/scorebraille/sw.js'), worker)
+
+# Study materials are encrypted at source. Only the authenticated Worker serves readable pages.
+media = out/'study-media'
+media.mkdir(exist_ok=True)
+for pack in (src/'study-media').glob('*.bin'):
+    if not re.fullmatch('[a-f0-9]{32}',pack.stem) or hashlib.sha256(pack.read_bytes()).hexdigest()[:32] != pack.stem:
+        raise ValueError('Invalid study media pack')
+    shutil.copyfile(pack, media/pack.name)
 
 print('Generated',len(pages),'sitemap entries for',base)

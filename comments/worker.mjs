@@ -1,4 +1,5 @@
 // GitHub Pages serves the journal. Only this Worker writes to D1.
+import {handleStudy} from './study.mjs';
 import {handleOwner,getIdentity} from './owner.mjs';
 import {handleBoard} from './board.mjs';
 import {handleViews} from './views.mjs';
@@ -153,6 +154,7 @@ async function readBody(stream) {
 export default {
   async fetch(req,env) {
     const url=new URL(req.url);
+    if(url.pathname==='/study'||url.pathname.startsWith('/study/'))return handleStudy(req,env,url);
     const origin=req.headers.get('Origin');
     const allowed=(env.SITE_ORIGIN||'').split(',').map(s=>s.trim());
     const onSite=allowed.includes(url.origin);
