@@ -157,15 +157,22 @@ async function pageImage(key,id,page) {
   if(!entry)return fail(404);
   const [pack,offset,size]=entry;
   for(const source of ['https://shuijing.win/study-media/','https://raw.githubusercontent.com/RongyaoLee/blog/main/study-media/']){
+    const abort=new AbortController();
+    const timeout=setTimeout(()=>abort.abort(),7000);
     try{
-      const response=await fetch(source+pack+'.bin',{redirect:'error',cf:{cacheEverything:true,cacheTtl:86400}});
-      if(!response.ok||Number(response.headers.get('content-length'))>3000000)continue;
+      // The pinned Workers runtime supports manual redirects. Only accept complete, direct responses.
+      const response=await fetch(source+pack+'.bin',{redirect:'manual',signal:abort.signal,cf:{cacheEverything:true,cacheTtl:86400}});
+      if(response.status!==200||Number(response.headers.get('content-length'))>3000000){
+        await response.body?.cancel();continue;
+      }
       const buffer=await response.arrayBuffer();
       if(buffer.byteLength<offset+size)continue;
       const raw=new Uint8Array(buffer,offset,size);
       const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12),additionalData:purpose('paper:'+id+':'+page)},key,raw.subarray(12));
       return new Response(data,{headers:{...base,'Content-Type':'image/webp'}});
-    }catch{}
+    }catch{
+      // Try the mirror on network, truncation or authentication failures.
+    }finally{clearTimeout(timeout)}
   }
   return fail(503);
 }
@@ -189,6 +196,7 @@ async function route(req,env,url) {
     return redirect()
   }
   const {key}=session;
+  if(get&&path==='papers/check/')return new Response(checkPage,{headers:htmlHeaders});
   if(get&&path==='api/catalog')return json(JSON.parse(dec.decode(await open(key,'catalog',bundle.catalog))));
   const image=/^paper\/([a-z0-9-]{1,64})\/([1-9][0-9]{0,3})$/.exec(path);
   if(get&&image)return pageImage(key,image[1],Number(image[2]));
@@ -210,3 +218,63 @@ export async function handleStudy(req,env,url){
     return req.method==='HEAD'?new Response(null,{status:response.status,headers:response.headers}):response;
   }catch{return fail(503)}
 }
+
+// Optional, authenticated end-to-end image check. It never changes reading positions.
+const checkPage=`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>试卷加载检查 · 水镜手记</title>
+<style>
+body{font:16px/1.8 system-ui;color:#193d36;background:#f6f7f0;margin:8vh auto;padding:0 20px;max-width:640px}
+h1{font-size:25px}a{color:#146458}button{color:white;background:#11685a;padding:10px 22px;border:0;border-radius:10px;font:inherit}
+progress{width:100%;height:16px;accent-color:#11685a}li{margin:8px 0}small{color:#56746c}
+</style><main><a href="/study/papers/">← 试卷目录</a><h1>试卷加载检查</h1>
+<p>逐页检查试卷能否正常显示，不会改变阅读进度。完整检查约需 35 MB 流量，建议连接无线网络。</p>
+<button id="start">开始检查</button>
+<p role="status" id="msg">尚未开始</p><progress id="bar" max="1" value="0"></progress>
+<ul id="issues"></ul><small>离开此页即可停止检查。</small></main>
+<script>
+const el=id=>document.getElementById(id);
+function check(task,attempt=0){
+  return new Promise(resolve=>{
+    const img=new Image(),timer=setTimeout(()=>end(false),20000);
+    function end(ok){
+      clearTimeout(timer);img.onload=img.onerror=null;
+      if(!ok)img.removeAttribute('src');
+      if(!ok&&!attempt)resolve(check(task,1));
+      else resolve([ok,attempt]);
+    }
+    img.onload=()=>end(img.naturalWidth>0&&img.naturalHeight>0);
+    img.onerror=()=>end(false);
+    img.src='/study/paper/'+task.doc.id+'/'+task.page;
+  });
+}
+el('start').onclick=async()=>{
+  el('start').disabled=true;el('issues').textContent='';el('msg').textContent='正在读取目录…';
+  try{
+    const response=await fetch('/study/api/catalog',{cache:'no-store'});
+    if(response.status===401){location.replace('/study/');return}
+    if(!response.ok)throw Error();
+    const docs=await response.json(),jobs=[];
+    for(const doc of docs)for(let page=1;page<=doc.pages;page++)jobs.push({doc,page});
+    let count=0,bad=0,again=0;
+    const total=jobs.length;el('bar').max=total;el('bar').value=0;
+    async function run(){
+      while(jobs.length){
+        const job=jobs.shift(),[ok,retry]=await check(job);
+        again+=retry;
+        if(!ok){
+          bad++;
+          const li=document.createElement('li'),a=document.createElement('a');
+          a.href='/study/papers/#'+job.doc.id+'/'+job.page;
+          a.textContent=job.doc.subject+' · '+job.doc.title+' · 第 '+job.page+' 页';
+          li.append(a);el('issues').append(li);
+        }
+        el('bar').value=++count;
+        el('msg').textContent=(count===total?'检查完成':'检查中')+'　'+count+' / '+total+' 页，成功 '+(count-bad)+' 页，失败 '+bad+' 页，重试 '+again+' 页';
+      }
+    }
+    await Promise.all(Array.from({length:4},()=>run()));
+  }catch{el('msg').textContent='暂时无法检查，请确认已登录并重试。'}
+  finally{el('start').disabled=false}
+};
+</script></html>`;
